@@ -42,7 +42,7 @@ static inline uint8_t minipal_bit_scan_forward(uint32_t* index, uint32_t mask)
  */
 static inline uint8_t minipal_bit_scan_forward64(uint32_t* index, uint64_t mask)
 {
-#if defined(_MSC_VER) && (defined(_M_X64) || defined(_M_ARM64))
+#if defined(_MSC_VER) && defined(HOST_64BIT)
     return _BitScanForward64((unsigned long*)index, mask);
 #elif defined(_MSC_VER)
     // 32-bit MSVC targets don't have _BitScanForward64.
@@ -92,7 +92,7 @@ static inline uint8_t minipal_bit_scan_reverse(uint32_t* index, uint32_t mask)
  */
 static inline uint8_t minipal_bit_scan_reverse64(uint32_t* index, uint64_t mask)
 {
-#if defined(_MSC_VER) && (defined(_M_X64) || defined(_M_ARM64))
+#if defined(_MSC_VER) && defined(HOST_64BIT)
     return _BitScanReverse64((unsigned long*)index, mask);
 #elif defined(_MSC_VER)
     // 32-bit MSVC targets don't have _BitScanReverse64.
@@ -148,14 +148,14 @@ static inline uint32_t minipal_rotate_right32(uint32_t value, int shift)
  */
 static inline void minipal_memory_barrier(void)
 {
-#if defined(_MSC_VER) && defined(_M_X64)
+#if defined(_MSC_VER) && defined(HOST_AMD64)
     __faststorefence();
-#elif defined(_MSC_VER) && defined(_M_IX86)
+#elif defined(_MSC_VER) && defined(HOST_X86)
     long barrier = 0;
     _InterlockedOr(&barrier, 0);
-#elif defined(_MSC_VER) && defined(_M_ARM64)
+#elif defined(_MSC_VER) && defined(HOST_ARM64)
     __dmb(_ARM64_BARRIER_ISH);
-#elif defined(_MSC_VER) && defined(_M_ARM)
+#elif defined(_MSC_VER) && defined(HOST_ARM)
     __dmb(_ARM_BARRIER_ISH);
 #elif defined(_MSC_VER)
 #error Unsupported architecture
@@ -169,25 +169,28 @@ static inline void minipal_memory_barrier(void)
  */
 static inline void minipal_yield_processor(void)
 {
-#if defined(_MSC_VER) && (defined(_M_X64) || defined(_M_IX86))
+#if defined(_MSC_VER) && (defined(HOST_AMD64) || defined(HOST_X86))
     _mm_pause();
-#elif defined(_MSC_VER) && defined(_M_ARM64)
+#elif defined(_MSC_VER) && defined(HOST_ARM64)
     __dmb(_ARM64_BARRIER_ISHST);
     __yield();
-#elif defined(_MSC_VER) && defined(_M_ARM)
+#elif defined(_MSC_VER) && defined(HOST_ARM)
     __dmb(_ARM_BARRIER_ISHST);
     __yield();
 #elif defined(_MSC_VER)
 #error Unsupported architecture
-#elif defined(__x86_64__) || defined(__i386__)
+#elif defined(HOST_AMD64) || defined(HOST_X86)
     __asm__ __volatile__("rep\n"
                          "nop");
-#elif defined(__aarch64__) || defined(__arm__)
+#elif defined(HOST_ARM64)
     __asm__ __volatile__("dmb ishst\n"
                          "yield");
-#elif defined(__loongarch64)
+#elif defined(HOST_ARM)
+    // dmb isn't available on ARMv6.
+    __asm__ __volatile__("yield");
+#elif defined(HOST_LOONGARCH64)
     __asm__ __volatile__("dbar 0");
-#elif defined(__riscv)
+#elif defined(HOST_RISCV64)
     // Encoding of `pause` (Zihintpause). It is a FENCE hint, so it executes as a no-op on cores without the extension.
     __asm__ __volatile__(".word 0x0100000f");
 #endif

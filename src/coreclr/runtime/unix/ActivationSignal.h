@@ -34,6 +34,8 @@ inline bool AllowActivationSignalOnDispatchQueueThreads()
 }
 #endif // __APPLE__
 
+// wasi-libc doesn't provide pthread_kill.
+#ifndef TARGET_WASI
 enum class ActivationSignalResult
 {
     Sent,
@@ -74,5 +76,6 @@ inline ActivationSignalResult SendActivationSignal(pthread_t thread)
 
     return ActivationSignalResult::Sent;
 }
+#endif // !TARGET_WASI
 
 #endif // _ACTIVATION_SIGNAL_H_

@@ -804,16 +804,6 @@ HANDLE PalCreateLowMemoryResourceNotification()
     return NULL;
 }
 
-#if !__has_builtin(_mm_pause)
-extern "C" void _mm_pause()
-// Defined for implementing PalYieldProcessor in Pal.h
-{
-#if defined(HOST_AMD64)
-  __asm__ volatile ("pause");
-#endif
-}
-#endif
-
 int32_t _stricmp(const char *string1, const char *string2)
 {
     return strcasecmp(string1, string2);

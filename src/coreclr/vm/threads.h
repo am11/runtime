@@ -103,6 +103,9 @@
 #ifndef __threads_h__
 #define __threads_h__
 
+#if defined(TARGET_UNIX) && !defined(DACCESS_COMPILE)
+#include <pthread.h>
+#endif // TARGET_UNIX && !DACCESS_COMPILE
 #include <exception>
 #include "vars.hpp"
 #include "util.hpp"
@@ -1700,6 +1703,16 @@ public:
         int nPriority   // thread priority level
     );
 #endif // FEATURE_MULTITHREADING
+
+#if defined(TARGET_UNIX) && !defined(DACCESS_COMPILE)
+    // Records the pthread of the current OS thread, which must be the one this Thread
+    // runs on, and applies the priority requested before the thread started.
+    void SetPThread();
+    // Forgets the pthread once the OS thread is done with this Thread.
+    void ClearPThread();
+    // Gets the pthread recorded by SetPThread. Returns false if there is none.
+    bool TryGetPThread(pthread_t* pThread);
+#endif // TARGET_UNIX && !DACCESS_COMPILE
 
     BOOL GetThreadContext(
         LPCONTEXT lpContext   // context structure
@@ -3834,6 +3847,16 @@ private:
 
 private:
     bool m_hasPendingActivation;
+
+#if defined(TARGET_UNIX) && !defined(DACCESS_COMPILE)
+    // The pthread of the OS thread, valid while m_hasPThread is set.
+    pthread_t m_pthread;
+    Volatile<bool> m_hasPThread;
+#ifdef FEATURE_MULTITHREADING
+    // The priority requested for this thread, as one of the THREAD_PRIORITY_* values.
+    int m_requestedPriority;
+#endif // FEATURE_MULTITHREADING
+#endif // TARGET_UNIX && !DACCESS_COMPILE
 
     friend struct ::cdac_data<Thread>;
 };

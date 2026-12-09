@@ -412,6 +412,62 @@ void SetThread(Thread* t)
 #ifdef FEATURE_MULTITHREADING
 extern INT32 MapFromNTPriority(INT32 NTPriority);
 
+#ifdef TARGET_UNIX
+// Serializes priority changes with the start and the end of the thread they apply to.
+static minipal_mutex s_threadPriorityLock;
+
+// Maps a THREAD_PRIORITY_* value onto the priority range of the thread's scheduling
+// policy and applies it.
+static bool ApplyThreadPriority(pthread_t thread, int priority)
+{
+    LIMITED_METHOD_CONTRACT;
+
+#ifdef TARGET_WASI
+    // wasi-libc doesn't implement the pthread scheduling functions.
+    return true;
+#else
+    int policy;
+    struct sched_param schedParam;
+    if (pthread_getschedparam(thread, &policy, &schedParam) != 0)
+    {
+        return false;
+    }
+
+#if defined(__NetBSD__) || defined(TARGET_BROWSER)
+    // SCHED_OTHER priorities are dynamic and can't be assigned on these platforms.
+    if (policy == SCHED_OTHER)
+    {
+        return true;
+    }
+#endif
+
+    int maxPriority = sched_get_priority_max(policy);
+    int minPriority = sched_get_priority_min(policy);
+    if (maxPriority == -1 || minPriority == -1)
+    {
+        return false;
+    }
+
+    // Map [THREAD_PRIORITY_IDLE, THREAD_PRIORITY_TIME_CRITICAL] linearly onto [minPriority, maxPriority].
+    float posixPriority = (float)(priority - THREAD_PRIORITY_IDLE);
+    posixPriority /= (THREAD_PRIORITY_TIME_CRITICAL - THREAD_PRIORITY_IDLE);
+    posixPriority *= (maxPriority - minPriority);
+    posixPriority += minPriority;
+    schedParam.sched_priority = (int)posixPriority;
+
+    int status = pthread_setschedparam(thread, policy, &schedParam);
+#ifdef __sun
+    // Changing the priority needs privileges on illumos; keep the requested value.
+    if (status == EPERM)
+    {
+        return true;
+    }
+#endif
+    return status == 0;
+#endif // TARGET_WASI
+}
+#endif // TARGET_UNIX
+
 BOOL Thread::SetThreadPriority(
     int nPriority   // thread priority level
 )
@@ -424,6 +480,33 @@ BOOL Thread::SetThreadPriority(
     CONTRACTL_END;
 
     BOOL fRet;
+#ifdef TARGET_UNIX
+    switch (nPriority)
+    {
+    case THREAD_PRIORITY_TIME_CRITICAL:
+    case THREAD_PRIORITY_HIGHEST:
+    case THREAD_PRIORITY_ABOVE_NORMAL:
+    case THREAD_PRIORITY_NORMAL:
+    case THREAD_PRIORITY_BELOW_NORMAL:
+    case THREAD_PRIORITY_LOWEST:
+    case THREAD_PRIORITY_IDLE:
+        break;
+
+    default:
+        _ASSERTE(!"Unsupported thread priority");
+        return FALSE;
+    }
+
+    {
+        // If the thread hasn't started yet, SetPThread applies the priority when it does.
+        minipal::MutexHolder lock(s_threadPriorityLock);
+        fRet = !m_hasPThread || ApplyThreadPriority(m_pthread, nPriority);
+        if (fRet)
+        {
+            m_requestedPriority = nPriority;
+        }
+    }
+#else
     {
         if (GetThreadHandle() == INVALID_HANDLE_VALUE) {
             // When the thread starts running, we will set the thread priority.
@@ -432,6 +515,7 @@ BOOL Thread::SetThreadPriority(
         else
             fRet = ::SetThreadPriority(GetThreadHandle(), nPriority);
     }
+#endif // TARGET_UNIX
 
     if (fRet)
     {
@@ -454,6 +538,9 @@ int Thread::GetThreadPriority()
     }
     CONTRACTL_END;
 
+#ifdef TARGET_UNIX
+    return m_requestedPriority;
+#else
     int nRetVal = -1;
     if (GetThreadHandle() == INVALID_HANDLE_VALUE) {
         nRetVal = FALSE;
@@ -462,8 +549,55 @@ int Thread::GetThreadPriority()
         nRetVal = ::GetThreadPriority(GetThreadHandle());
 
     return nRetVal;
+#endif // TARGET_UNIX
 }
 #endif // FEATURE_MULTITHREADING
+
+#ifdef TARGET_UNIX
+void Thread::SetPThread()
+{
+    LIMITED_METHOD_CONTRACT;
+
+#ifdef FEATURE_MULTITHREADING
+    minipal::MutexHolder lock(s_threadPriorityLock);
+#endif
+
+    m_pthread = pthread_self();
+    m_hasPThread = true;
+
+#ifdef FEATURE_MULTITHREADING
+    // A new thread starts with the normal priority.
+    if (m_requestedPriority != THREAD_PRIORITY_NORMAL)
+    {
+        ApplyThreadPriority(m_pthread, m_requestedPriority);
+    }
+#endif
+}
+
+void Thread::ClearPThread()
+{
+    LIMITED_METHOD_CONTRACT;
+
+#ifdef FEATURE_MULTITHREADING
+    minipal::MutexHolder lock(s_threadPriorityLock);
+#endif
+
+    m_hasPThread = false;
+}
+
+bool Thread::TryGetPThread(pthread_t* pThread)
+{
+    LIMITED_METHOD_CONTRACT;
+
+    if (!m_hasPThread)
+    {
+        return false;
+    }
+
+    *pThread = m_pthread;
+    return true;
+}
+#endif // TARGET_UNIX
 
 void Thread::ChooseThreadCPUGroupAffinity()
 {
@@ -1215,6 +1349,13 @@ void InitThreadManager()
 {
     STANDARD_VM_CONTRACT;
 
+#if defined(TARGET_UNIX) && defined(FEATURE_MULTITHREADING)
+    if (!minipal_mutex_init(&s_threadPriorityLock))
+    {
+        COMPlusThrowOM();
+    }
+#endif // TARGET_UNIX && FEATURE_MULTITHREADING
+
 #ifndef FEATURE_PORTABLE_HELPERS
     // All patched helpers should fit into one page.
     // If you hit this assert on retail build, there is most likely problem with BBT script.
@@ -1558,6 +1699,13 @@ Thread::Thread()
     m_isInForbidSuspendForDebuggerRegion = false;
     m_hasPendingActivation = false;
 
+#if defined(TARGET_UNIX) && !defined(DACCESS_COMPILE)
+    m_hasPThread = false;
+#ifdef FEATURE_MULTITHREADING
+    m_requestedPriority = THREAD_PRIORITY_NORMAL;
+#endif // FEATURE_MULTITHREADING
+#endif // TARGET_UNIX && !DACCESS_COMPILE
+
 #ifdef FEATURE_MULTITHREADING
     m_ThreadLocalDataPtr = NULL;
 #endif // FEATURE_MULTITHREADING
@@ -1592,6 +1740,10 @@ void Thread::InitThread()
         // all memory allocations).  By sending a message now, we ensure that the stress
         // log will not allocate memory at these critical times an avoid deadlock.
     STRESS_LOG2(LF_ALWAYS, LL_ALWAYS, "SetupThread  managed Thread %p Thread Id = %x\n", this, GetThreadId());
+
+#ifdef TARGET_UNIX
+    SetPThread();
+#endif // TARGET_UNIX
 
 #ifndef TARGET_UNIX
     // workaround: Remove this when we flow impersonation token to host.
@@ -2929,6 +3081,10 @@ void Thread::OnThreadTerminate(BOOL holdingLock)
             }
             SetThreadHandle (INVALID_HANDLE_VALUE);
         }
+
+#ifdef TARGET_UNIX
+        ClearPThread();
+#endif // TARGET_UNIX
 
         m_OSThreadId = 0;
 

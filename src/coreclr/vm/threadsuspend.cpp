@@ -1353,7 +1353,11 @@ Thread::UserAbort(EEPolicy::ThreadAbortTypes abortType, DWORD timeout)
 #ifdef FEATURE_THREAD_ACTIVATION
         if (UseActivationInjection())
         {
-            InjectActivation(ActivationReason::ThreadAbort);
+            // A thread that hasn't started has nothing to interrupt; it aborts when it starts.
+            if (!IsUnstarted())
+            {
+                InjectActivation(ActivationReason::ThreadAbort);
+            }
         }
         else
 #endif // FEATURE_THREAD_ACTIVATION
@@ -5473,7 +5477,7 @@ void ThreadSuspend::RestartEE(BOOL SuspendSucceeded)
     }
 #endif // PROFILING_SUPPORTED
 
-#ifdef FEATURE_MULTITHREADING
+#if defined(FEATURE_MULTITHREADING) && !defined(TARGET_UNIX)
     //
     // If we raised this thread's priority in SuspendRuntime, we restore it here.
     //
@@ -5485,7 +5489,7 @@ void ThreadSuspend::RestartEE(BOOL SuspendSucceeded)
             pCurThread->m_Priority = INVALID_THREAD_PRIORITY;
         }
     }
-#endif // FEATURE_MULTITHREADING
+#endif // FEATURE_MULTITHREADING && !TARGET_UNIX
 
 #ifdef TIME_SUSPEND
     g_SuspendStatistics.EndRestart();
@@ -5597,7 +5601,7 @@ retry_for_debugger:
     }
 #endif // PROFILING_SUPPORTED
 
-#ifdef FEATURE_MULTITHREADING
+#if defined(FEATURE_MULTITHREADING) && !defined(TARGET_UNIX)
     //
     // If this thread is running at low priority, boost its priority.  We remember the old
     // priority so that we can restore it in ResumeEE.
@@ -5612,7 +5616,7 @@ retry_for_debugger:
             pCurThread->SetThreadPriority(THREAD_PRIORITY_NORMAL);
         }
     }
-#endif // FEATURE_MULTITHREADING
+#endif // FEATURE_MULTITHREADING && !TARGET_UNIX
 
     //
     // Now that we've instructed all threads to please stop,
@@ -5956,24 +5960,20 @@ bool Thread::InjectActivation(ActivationReason reason)
     static ConfigDWORD injectionEnabled;
     if (injectionEnabled.val(CLRConfig::INTERNAL_ThreadSuspendInjection) != 0)
     {
-        pthread_t thread;
-        if (TryGetPThread(&thread))
+        m_hasPendingActivation = true;
+        ActivationSignalResult result = SendActivationSignal(GetPThread());
+        if (result == ActivationSignalResult::Failed)
         {
-            m_hasPendingActivation = true;
-            ActivationSignalResult result = SendActivationSignal(thread);
-            if (result == ActivationSignalResult::Failed)
-            {
-                EEPOLICY_HANDLE_FATAL_ERROR(COR_E_EXECUTIONENGINE);
-            }
-
-            if (result != ActivationSignalResult::Sent)
-            {
-                m_hasPendingActivation = false;
-                return false;
-            }
-
-            return true;
+            EEPOLICY_HANDLE_FATAL_ERROR(COR_E_EXECUTIONENGINE);
         }
+
+        if (result != ActivationSignalResult::Sent)
+        {
+            m_hasPendingActivation = false;
+            return false;
+        }
+
+        return true;
     }
 
     return false;

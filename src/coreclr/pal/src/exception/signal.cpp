@@ -44,7 +44,9 @@ SET_DEFAULT_DEBUG_CHANNEL(EXCEPT); // some headers have code with asserts, so do
 
 #endif // !HAVE_MACH_EXCEPTIONS
 #include "pal/context.h"
+#ifndef TARGET_WASMARCH
 #include <unix/ActivationSignal.h>
+#endif // !TARGET_WASMARCH
 
 #if !defined(INJECT_ACTIVATION_SIGNAL) && defined(FEATURE_HIJACK)
 #error FEATURE_HIJACK requires INJECT_ACTIVATION_SIGNAL to be defined
@@ -531,6 +533,7 @@ static void sigfpe_handler(int code, siginfo_t *siginfo, void *context)
 
 void PALAPI PAL_UnmaskActivationSignal()
 {
+#ifdef INJECT_ACTIVATION_SIGNAL
     sigset_t signal_set;
     sigemptyset(&signal_set);
     sigaddset(&signal_set, INJECT_ACTIVATION_SIGNAL);
@@ -540,10 +543,12 @@ void PALAPI PAL_UnmaskActivationSignal()
     {
         ASSERT("pthread_sigmask failed; error number is %d\n", sigmaskRet);
     }
+#endif // INJECT_ACTIVATION_SIGNAL
 }
 
 void MaskActivationSignal()
 {
+#ifdef INJECT_ACTIVATION_SIGNAL
     sigset_t signal_set;
     sigemptyset(&signal_set);
     sigaddset(&signal_set, INJECT_ACTIVATION_SIGNAL);
@@ -553,6 +558,7 @@ void MaskActivationSignal()
     {
         ASSERT("pthread_sigmask failed; error number is %d\n", sigmaskRet);
     }
+#endif // INJECT_ACTIVATION_SIGNAL
 }
 
 #if !HAVE_MACH_EXCEPTIONS

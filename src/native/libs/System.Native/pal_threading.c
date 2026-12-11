@@ -292,12 +292,6 @@ int32_t SystemNative_SetThreadPriority(intptr_t threadHandle, int32_t priority)
     // priority is a System.Threading.ThreadPriority value, from Lowest (0) to Highest (4).
     assert(priority >= 0 && priority <= 4);
 
-#if defined(TARGET_WASI)
-    // wasi-libc doesn't implement the pthread scheduling functions.
-    (void)threadHandle;
-    (void)priority;
-    return true;
-#else
     pthread_t thread = (pthread_t)threadHandle;
 
     int policy;
@@ -335,7 +329,6 @@ int32_t SystemNative_SetThreadPriority(intptr_t threadHandle, int32_t priority)
     }
 #endif
     return status == 0;
-#endif // TARGET_WASI
 }
 
 int32_t SystemNative_SchedGetCpu(void)

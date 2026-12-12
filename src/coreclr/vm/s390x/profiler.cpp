@@ -1,0 +1,209 @@
+// Licensed to the .NET Foundation under one or more agreements.
+// The .NET Foundation licenses this file to you under the MIT license.
+
+#include "common.h"
+
+#ifdef PROFILING_SUPPORTED
+#include "asmconstants.h"
+#include "proftoeeinterfaceimpl.h"
+
+UINT_PTR ProfileGetIPFromPlatformSpecificHandle(void* pPlatformSpecificHandle)
+{
+    LIMITED_METHOD_CONTRACT;
+
+    PROFILE_PLATFORM_SPECIFIC_DATA* pData = reinterpret_cast<PROFILE_PLATFORM_SPECIFIC_DATA*>(pPlatformSpecificHandle);
+    return (UINT_PTR)pData->Pc;
+}
+
+void ProfileSetFunctionIDInPlatformSpecificHandle(void* pPlatformSpecificHandle, FunctionID functionId)
+{
+    LIMITED_METHOD_CONTRACT;
+
+    _ASSERTE(pPlatformSpecificHandle != nullptr);
+    _ASSERTE(functionId != 0);
+
+    PROFILE_PLATFORM_SPECIFIC_DATA* pData = reinterpret_cast<PROFILE_PLATFORM_SPECIFIC_DATA*>(pPlatformSpecificHandle);
+    pData->functionId = functionId;
+}
+
+ProfileArgIterator::ProfileArgIterator(MetaSig* pSig, void* pPlatformSpecificHandle)
+    : m_argIterator(pSig)
+{
+    WRAPPER_NO_CONTRACT;
+
+    _ASSERTE(pSig != nullptr);
+    _ASSERTE(pPlatformSpecificHandle != nullptr);
+    m_handle = pPlatformSpecificHandle;
+
+    PROFILE_PLATFORM_SPECIFIC_DATA* pData = reinterpret_cast<PROFILE_PLATFORM_SPECIFIC_DATA*>(pPlatformSpecificHandle);
+
+    // Get the hidden arg if there is one
+    MethodDesc* pMD = FunctionIdToMethodDesc(pData->functionId);
+
+    if ((pData->hiddenArg == nullptr) && (pMD->RequiresInstArg() || pMD->AcquiresInstMethodTableFromThis()))
+    {
+        if ((pData->flags & PROFILE_ENTER) != 0)
+        {
+            if (pMD->AcquiresInstMethodTableFromThis())
+            {
+                pData->hiddenArg = GetThis();
+            }
+            else
+            {
+                // The generic instantiation parameter comes after the optional "this" pointer.
+                if (m_argIterator.HasThis())
+                {
+                    pData->hiddenArg = (void*)pData->argumentRegisters.r[1];
+                }
+                else
+                {
+                    pData->hiddenArg = (void*)pData->argumentRegisters.r[0];
+                }
+            }
+        }
+        else
+        {
+            EECodeInfo codeInfo((PCODE)pData->Pc);
+
+            // We want to pass the caller SP here.
+            pData->hiddenArg = EECodeManager::GetExactGenericsToken((TADDR)(pData->probeSp), (TADDR)(pData->Fp), &codeInfo);
+        }
+    }
+}
+
+ProfileArgIterator::~ProfileArgIterator()
+{
+    LIMITED_METHOD_CONTRACT;
+
+    m_handle = nullptr;
+}
+
+LPVOID ProfileArgIterator::GetNextArgAddr()
+{
+    WRAPPER_NO_CONTRACT;
+
+    _ASSERTE(m_handle != nullptr);
+
+    PROFILE_PLATFORM_SPECIFIC_DATA* pData = reinterpret_cast<PROFILE_PLATFORM_SPECIFIC_DATA*>(m_handle);
+
+    if ((pData->flags & (PROFILE_LEAVE | PROFILE_TAILCALL)) != 0)
+    {
+        _ASSERTE(!"GetNextArgAddr() - arguments are not available in leave and tailcall probes");
+        return nullptr;
+    }
+
+    int argOffset = m_argIterator.GetNextOffset();
+    if (argOffset == TransitionBlock::InvalidOffset)
+    {
+        return nullptr;
+    }
+
+    // TODO-S390X: arguments smaller than a slot are right-justified in their slot
+    LPVOID pArg = nullptr;
+
+    if (TransitionBlock::IsFloatArgumentRegisterOffset(argOffset))
+    {
+        int offset = argOffset - TransitionBlock::GetOffsetOfFloatArgumentRegisters();
+        _ASSERTE(offset < (int)sizeof(pData->floatArgumentRegisters));
+        return (LPBYTE)&pData->floatArgumentRegisters + offset;
+    }
+
+    if (TransitionBlock::IsArgumentRegisterOffset(argOffset))
+    {
+        int offset = argOffset - TransitionBlock::GetOffsetOfArgumentRegisters();
+        pArg = (LPBYTE)&pData->argumentRegisters + offset;
+    }
+    else
+    {
+        _ASSERTE(TransitionBlock::IsStackArgumentOffset(argOffset));
+        pArg = (LPBYTE)pData->profiledSp + (argOffset - TransitionBlock::GetOffsetOfArgs());
+    }
+
+    if (m_argIterator.IsArgPassedByRef())
+    {
+        pArg = *(LPVOID*)pArg;
+    }
+
+    return pArg;
+}
+
+LPVOID ProfileArgIterator::GetHiddenArgValue(void)
+{
+    LIMITED_METHOD_CONTRACT;
+
+    PROFILE_PLATFORM_SPECIFIC_DATA* pData = reinterpret_cast<PROFILE_PLATFORM_SPECIFIC_DATA*>(m_handle);
+
+    return pData->hiddenArg;
+}
+
+LPVOID ProfileArgIterator::GetThis(void)
+{
+    CONTRACTL
+    {
+        NOTHROW;
+        GC_NOTRIGGER;
+    }
+    CONTRACTL_END;
+
+    PROFILE_PLATFORM_SPECIFIC_DATA* pData = (PROFILE_PLATFORM_SPECIFIC_DATA*)m_handle;
+    MethodDesc* pMD = FunctionIdToMethodDesc(pData->functionId);
+
+    // We guarantee to return the correct "this" pointer in the enter probe.
+    // For the leave and tailcall probes, we only return a valid "this" pointer if it is the generics token.
+    if (pData->hiddenArg != nullptr)
+    {
+        if (pMD->AcquiresInstMethodTableFromThis())
+        {
+            return pData->hiddenArg;
+        }
+    }
+
+    if ((pData->flags & PROFILE_ENTER) != 0)
+    {
+        if (m_argIterator.HasThis())
+        {
+            return (LPVOID)pData->argumentRegisters.r[0];
+        }
+    }
+
+    return nullptr;
+}
+
+LPVOID ProfileArgIterator::GetReturnBufferAddr(void)
+{
+    CONTRACTL
+    {
+        NOTHROW;
+        GC_NOTRIGGER;
+    }
+    CONTRACTL_END;
+
+    PROFILE_PLATFORM_SPECIFIC_DATA* pData = reinterpret_cast<PROFILE_PLATFORM_SPECIFIC_DATA*>(m_handle);
+
+    if ((pData->flags & PROFILE_TAILCALL) != 0)
+    {
+        _ASSERTE(!"GetReturnBufferAddr() - return buffer address is not available in tailcall probe");
+        return nullptr;
+    }
+
+    if (m_argIterator.HasRetBuffArg())
+    {
+        // The method returns the address of the return buffer in r2.
+        _ASSERTE((pData->flags & PROFILE_LEAVE) != 0);
+        return (LPVOID)pData->argumentRegisters.r[0];
+    }
+
+    if (m_argIterator.GetFPReturnSize() != 0)
+    {
+        return &pData->floatArgumentRegisters.f[0];
+    }
+
+    if (!m_argIterator.GetSig()->IsReturnTypeVoid())
+    {
+        return &pData->argumentRegisters.r[0];
+    }
+
+    return nullptr;
+}
+
+#endif // PROFILING_SUPPORTED

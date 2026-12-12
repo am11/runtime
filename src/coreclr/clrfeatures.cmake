@@ -1,8 +1,8 @@
-# riscv64 and loongarch64 do not have a separate CID-only asm stub layer yet.
+# riscv64, loongarch64 and s390x do not have a separate CID-only asm stub layer yet.
 # Forcing FEATURE_DYNAMIC_CODE_COMPILED on keeps the feature matrix consistent with
 # the top-level build and avoids unresolved CID/VSD stub symbols at link time.
 if (NOT DEFINED FEATURE_DYNAMIC_CODE_COMPILED)
-  if (CLR_CMAKE_TARGET_ARCH_RISCV64 OR CLR_CMAKE_TARGET_ARCH_LOONGARCH64)
+  if (CLR_CMAKE_TARGET_ARCH_RISCV64 OR CLR_CMAKE_TARGET_ARCH_LOONGARCH64 OR CLR_CMAKE_TARGET_ARCH_S390X)
     set(FEATURE_DYNAMIC_CODE_COMPILED 1)
   endif()
 endif()

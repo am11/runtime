@@ -854,7 +854,7 @@ typedef struct _DISPATCHER_CONTEXT {
     DWORD Reserved;
 } DISPATCHER_CONTEXT, *PDISPATCHER_CONTEXT;
 
-#elif defined(HOST_ARM64) || defined(HOST_LOONGARCH64) || defined(HOST_RISCV64)
+#elif defined(HOST_ARM64) || defined(HOST_LOONGARCH64) || defined(HOST_RISCV64) || defined(HOST_S390X)
 
 typedef struct _DISPATCHER_CONTEXT {
     ULONG64 ControlPc;
@@ -884,14 +884,6 @@ typedef struct _DISPATCHER_CONTEXT {
     PEXCEPTION_ROUTINE LanguageHandler;
     PVOID HandlerData;
     PVOID HistoryTable;
-} DISPATCHER_CONTEXT, *PDISPATCHER_CONTEXT;
-
-#elif defined(HOST_S390X)
-
-typedef struct _DISPATCHER_CONTEXT {
-    // S390X does not build the VM or JIT at this point,
-    // so we only provide a dummy definition.
-    DWORD Reserved;
 } DISPATCHER_CONTEXT, *PDISPATCHER_CONTEXT;
 
 #elif defined(HOST_POWERPC64)

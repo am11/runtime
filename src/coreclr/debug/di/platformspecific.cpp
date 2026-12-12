@@ -33,6 +33,8 @@
 #include "loongarch64/primitives.cpp"
 #elif TARGET_RISCV64
 #include "riscv64/primitives.cpp"
+#elif TARGET_S390X
+#include "s390x/primitives.cpp"
 #else
 #error Unsupported platform
 #endif

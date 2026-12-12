@@ -49,6 +49,8 @@
 #define DTCONTEXT_IS_LOONGARCH64
 #elif defined (TARGET_RISCV64)
 #define DTCONTEXT_IS_RISCV64
+#elif defined (TARGET_S390X)
+#define DTCONTEXT_IS_S390X
 #elif defined (TARGET_WASMARCH)
 #define DTCONTEXT_IS_WASM
 #endif
@@ -536,6 +538,63 @@ typedef struct DECLSPEC_ALIGN(16) {
     //
     ULONGLONG F[32];
     DWORD Fcsr;
+} DT_CONTEXT;
+
+#elif defined(DTCONTEXT_IS_S390X)
+
+#define DT_CONTEXT_S390X 0x00100000L
+
+#define DT_CONTEXT_CONTROL         (DT_CONTEXT_S390X | 0x1L)
+#define DT_CONTEXT_INTEGER         (DT_CONTEXT_S390X | 0x2L)
+#define DT_CONTEXT_FLOATING_POINT  (DT_CONTEXT_S390X | 0x4L)
+#define DT_CONTEXT_DEBUG_REGISTERS (DT_CONTEXT_S390X | 0x8L)
+
+#define DT_CONTEXT_FULL (DT_CONTEXT_CONTROL | DT_CONTEXT_INTEGER | DT_CONTEXT_FLOATING_POINT)
+#define DT_CONTEXT_ALL (DT_CONTEXT_CONTROL | DT_CONTEXT_INTEGER | DT_CONTEXT_FLOATING_POINT | DT_CONTEXT_DEBUG_REGISTERS)
+
+// Same layout as the PAL CONTEXT
+typedef struct DECLSPEC_ALIGN(8) {
+    //
+    // Control flags.
+    //
+
+    /* +0x000 */ DWORD ContextFlags;
+
+    //
+    // Integer registers
+    //
+    union {
+        DWORD64 Gpr[16];
+        struct {
+            DWORD64 R0;
+            DWORD64 R1;
+            DWORD64 R2;
+            DWORD64 R3;
+            DWORD64 R4;
+            DWORD64 R5;
+            DWORD64 R6;
+            DWORD64 R7;
+            DWORD64 R8;
+            DWORD64 R9;
+            DWORD64 R10;
+            DWORD64 R11;
+            DWORD64 R12;
+            DWORD64 R13;
+            DWORD64 R14;
+            DWORD64 R15;
+        };
+    };
+
+    //
+    // Floating Point Registers
+    //
+    DWORD64 Fpr[16];
+
+    //
+    // Control registers
+    //
+    DWORD64 PSWMask;
+    DWORD64 PSWAddr;
 } DT_CONTEXT;
 
 #elif defined(DTCONTEXT_IS_WASM)

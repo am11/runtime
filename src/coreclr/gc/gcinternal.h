@@ -911,6 +911,27 @@ void check_and_clear_in_free_list (uint8_t* o, size_t size)
 
 typedef void** PTR_PTR;
 
+// The number of components of a free object is stored as a size_t at the offset of the 32-bit array
+// length. The array length must be its low 32 bits, so the two halves are swapped on big endian.
+inline void SetFreeObjectNumComponents (uint8_t* p, size_t numComponents)
+{
+    size_t* numComponentsPtr = (size_t*)(p + ArrayBase::GetOffsetOfNumComponents());
+#if BIGENDIAN && defined(HOST_64BIT)
+    *numComponentsPtr = (numComponents << 32) | (numComponents >> 32);
+#else
+    *numComponentsPtr = numComponents;
+#endif
+}
+
+inline size_t GetFreeObjectNumComponents (uint8_t* p)
+{
+    size_t numComponents = *(size_t*)(p + ArrayBase::GetOffsetOfNumComponents());
+#if BIGENDIAN && defined(HOST_64BIT)
+    numComponents = (numComponents << 32) | (numComponents >> 32);
+#endif
+    return numComponents;
+}
+
 class CObjectHeader : public Object
 {
 public:
@@ -1084,19 +1105,18 @@ public:
 
         RawSetMethodTable( g_gc_pFreeObjectMethodTable );
 
-        size_t* numComponentsPtr = (size_t*) &((uint8_t*) this)[ArrayBase::GetOffsetOfNumComponents()];
-        *numComponentsPtr = size - free_object_base_size;
+        size_t numComponents = size - free_object_base_size;
+        SetFreeObjectNumComponents ((uint8_t*)this, numComponents);
 #ifdef VERIFY_HEAP
         //This introduces a bug in the free list management.
         //((void**) this)[-1] = 0;    // clear the sync block,
-        assert (*numComponentsPtr >= 0);
         if (GCConfig::GetHeapVerifyLevel() & GCConfig::HEAPVERIFY_GC)
         {
-            memset (((uint8_t*)this)+sizeof(ArrayBase), 0xcc, *numComponentsPtr);
+            memset (((uint8_t*)this)+sizeof(ArrayBase), 0xcc, numComponents);
 #ifdef DOUBLY_LINKED_FL
             // However, in this case we can't leave the Next field uncleared because no one will clear it
             // so it remains 0xcc and that's not good for verification
-            if (*numComponentsPtr > 0)
+            if (numComponents > 0)
             {
                 free_list_slot (this) = 0;
             }
@@ -1205,8 +1225,7 @@ inline size_t unused_array_size(uint8_t * p)
 {
     assert(((CObjectHeader*)p)->IsFree());
 
-    size_t* numComponentsPtr = (size_t*)(p + ArrayBase::GetOffsetOfNumComponents());
-    return free_object_base_size + *numComponentsPtr;
+    return free_object_base_size + GetFreeObjectNumComponents(p);
 }
 
 inline
@@ -2924,7 +2943,7 @@ gc_heap::dt_high_memory_load_p()
     return ((settings.entry_memory_load >= high_memory_load_th) || g_low_memory_status);
 }
 
-#if defined(TARGET_AMD64) || defined(TARGET_X86) || defined(TARGET_ARM64) || defined(TARGET_RISCV64) || defined(TARGET_LOONGARCH64)
+#if defined(TARGET_AMD64) || defined(TARGET_X86) || defined(TARGET_ARM64) || defined(TARGET_RISCV64) || defined(TARGET_LOONGARCH64) || defined(TARGET_S390X)
 #ifndef PREFETCH
 #define PREFETCH
 #endif

@@ -46,6 +46,10 @@ class AsmOffsets
     public const int SIZEOF__REGDISPLAY = 0x6C0;
     public const int OFFSETOF__REGDISPLAY__SP = 0x628;
     public const int OFFSETOF__REGDISPLAY__ControlPC = 0x630;
+#elif TARGET_S390X
+    public const int SIZEOF__REGDISPLAY = 0x348;
+    public const int OFFSETOF__REGDISPLAY__SP = 0x308;
+    public const int OFFSETOF__REGDISPLAY__ControlPC = 0x310;
 #elif TARGET_LOONGARCH64
     public const int SIZEOF__REGDISPLAY = 0xc60;
     public const int OFFSETOF__REGDISPLAY__SP = 0xba8;
@@ -107,6 +111,10 @@ class AsmOffsets
     public const int SIZEOF__REGDISPLAY = 0x6B0;
     public const int OFFSETOF__REGDISPLAY__SP = 0x620;
     public const int OFFSETOF__REGDISPLAY__ControlPC = 0x628;
+#elif TARGET_S390X
+    public const int SIZEOF__REGDISPLAY = 0x340;
+    public const int OFFSETOF__REGDISPLAY__SP = 0x300;
+    public const int OFFSETOF__REGDISPLAY__ControlPC = 0x308;
 #elif TARGET_LOONGARCH64
     public const int SIZEOF__REGDISPLAY = 0xc50;
     public const int OFFSETOF__REGDISPLAY__SP = 0xba0;
@@ -154,6 +162,8 @@ class AsmOffsets
     public const int SIZEOF__PAL_LIMITED_CONTEXT = 0x2cc;
 #elif TARGET_RISCV64
     public const int SIZEOF__PAL_LIMITED_CONTEXT = 0x220;
+#elif TARGET_S390X
+    public const int SIZEOF__PAL_LIMITED_CONTEXT = 0x118;
 #elif TARGET_LOONGARCH64
     public const int SIZEOF__PAL_LIMITED_CONTEXT = 0x520;
 #elif TARGET_WASMARCH
@@ -175,6 +185,9 @@ class AsmOffsets
 #elif TARGET_RISCV64
     public const int OFFSETOF__PAL_LIMITED_CONTEXT__IP = 0x108;
     public const int OFFSETOF__PAL_LIMITED_CONTEXT__FP = 0x48;
+#elif TARGET_S390X
+    public const int OFFSETOF__PAL_LIMITED_CONTEXT__IP = 0x110;
+    public const int OFFSETOF__PAL_LIMITED_CONTEXT__FP = 0x60;
 #elif TARGET_LOONGARCH64
     public const int OFFSETOF__PAL_LIMITED_CONTEXT__IP = 0x108;
     public const int OFFSETOF__PAL_LIMITED_CONTEXT__FP = 0xb8;
@@ -251,6 +264,9 @@ class AsmOffsets
 #elif TARGET_RISCV64
     static_assert(offsetof(CONTEXT, Pc) == AsmOffsets::OFFSETOF__PAL_LIMITED_CONTEXT__IP);
     static_assert(offsetof(CONTEXT, Fp) == AsmOffsets::OFFSETOF__PAL_LIMITED_CONTEXT__FP);
+#elif TARGET_S390X
+    static_assert(offsetof(CONTEXT, PSWAddr) == AsmOffsets::OFFSETOF__PAL_LIMITED_CONTEXT__IP);
+    static_assert(offsetof(CONTEXT, R11) == AsmOffsets::OFFSETOF__PAL_LIMITED_CONTEXT__FP);
 #elif TARGET_LOONGARCH64
     static_assert(offsetof(CONTEXT, Pc) == AsmOffsets::OFFSETOF__PAL_LIMITED_CONTEXT__IP);
     static_assert(offsetof(CONTEXT, Fp) == AsmOffsets::OFFSETOF__PAL_LIMITED_CONTEXT__FP);

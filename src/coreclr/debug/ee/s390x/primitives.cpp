@@ -7,3 +7,8 @@
 #include "threads.h"
 #include "../../shared/s390x/primitives.cpp"
 
+void CopyREGDISPLAY(REGDISPLAY* pDst, REGDISPLAY* pSrc)
+{
+    CONTEXT tmp;
+    CopyRegDisplay(pSrc, pDst, &tmp);
+}

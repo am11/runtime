@@ -51,6 +51,11 @@ bool SoftwareWriteWatch::GetDirtyFromBlock(
     assert(dirtyPageIndex < dirtyPageCount);
 
     size_t dirtyBytes = *reinterpret_cast<size_t *>(block);
+#if BIGENDIAN
+    // Process the bytes in memory order
+    static_assert(sizeof(size_t) == 8, "Unexpected sizeof(size_t)");
+    dirtyBytes = __builtin_bswap64(dirtyBytes);
+#endif
     if (dirtyBytes == 0)
     {
         return true;

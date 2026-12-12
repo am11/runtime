@@ -371,10 +371,6 @@ void gc_heap::make_unused_array (uint8_t* x, size_t size, BOOL clearp, BOOL rese
 
 #ifdef HOST_64BIT
 
-#if BIGENDIAN
-#error "This won't work on big endian platforms"
-#endif
-
     size_t size_as_object = (uint32_t)(size - free_object_base_size) + free_object_base_size;
 
     if (size_as_object < size)
@@ -416,10 +412,6 @@ void gc_heap::clear_unused_array (uint8_t* x, size_t size)
     ((CObjectHeader*)x)->UnsetFree(size);
 
 #ifdef HOST_64BIT
-
-#if BIGENDIAN
-#error "This won't work on big endian platforms"
-#endif
 
     // The memory could have been cleared in the meantime. We have to mirror the algorithm
     // from make_unused_array since we cannot depend on the object sizes in memory.

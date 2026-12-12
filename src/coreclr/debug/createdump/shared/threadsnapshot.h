@@ -48,6 +48,24 @@ struct user_fpregs_struct
 #define user_fpregs_struct user_fpsimd_struct
 #endif
 
+#if defined(__s390x__)
+// The layout of NT_PRSTATUS (s390_regs in Linux's arch/s390/include/uapi/asm/ptrace.h)
+struct s390x_user_regs_struct
+{
+    struct
+    {
+        unsigned long mask;
+        unsigned long addr;
+    } psw;
+    unsigned long gprs[16];
+    unsigned int acrs[16];
+    unsigned long orig_gpr2;
+};
+#define user_regs_struct s390x_user_regs_struct
+// The layout of NT_FPREGSET
+#define user_fpregs_struct _user_fpregs_struct
+#endif
+
 #if defined(__arm__) && defined(__VFP_FP__) && !defined(__SOFTFP__)
 struct user_vfpregs_struct
 {
@@ -178,6 +196,10 @@ public:
     inline const uint64_t GetInstructionPointer() const { return MCREG_Pc(m_gpRegisters); }
     inline const uint64_t GetStackPointer() const { return MCREG_Sp(m_gpRegisters); }
     inline const uint64_t GetFramePointer() const { return MCREG_Fp(m_gpRegisters); }
+#elif defined(__s390x__)
+    inline const uint64_t GetInstructionPointer() const { return m_gpRegisters.psw.addr; }
+    inline const uint64_t GetStackPointer() const { return m_gpRegisters.gprs[15]; }
+    inline const uint64_t GetFramePointer() const { return m_gpRegisters.gprs[11]; }
 #endif
 #endif // __APPLE__
 

@@ -1216,11 +1216,19 @@ OBJECTREF TryAllocateFrozenObject(MethodTable* pObjMT)
 //========================================================================
 
 
-#define card_byte(addr) (((size_t)(addr)) >> card_byte_shift)
+// The GC accesses the card table and the card bundle table as 32-bit words, so the byte of a card group is
+// at the mirrored position within the word on big endian.
+#if BIGENDIAN
+#define CARD_BYTE_ENDIAN_ADJUST 3
+#else
+#define CARD_BYTE_ENDIAN_ADJUST 0
+#endif
+
+#define card_byte(addr) ((((size_t)(addr)) >> card_byte_shift) ^ CARD_BYTE_ENDIAN_ADJUST)
 #define card_bit(addr)  (1 << ((((size_t)(addr)) >> (card_byte_shift - 3)) & 7))
 
 #ifdef FEATURE_MANUALLY_MANAGED_CARD_BUNDLES
-#define card_bundle_byte(addr) (((size_t)(addr)) >> card_bundle_byte_shift)
+#define card_bundle_byte(addr) ((((size_t)(addr)) >> card_bundle_byte_shift) ^ CARD_BYTE_ENDIAN_ADJUST)
 
 static void SetCardBundleByte(BYTE* addr)
 {

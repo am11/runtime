@@ -4,6 +4,9 @@
 // codeman.cpp - a managment class for handling multiple code managers
 
 #include "common.h"
+#ifdef TARGET_S390X
+#include "cfi.h"
+#endif
 #include <minipal/instructioncache.h>
 #include "jitinterface.h"
 #include "corjit.h"
@@ -1291,6 +1294,13 @@ PTR_VOID GetUnwindDataBlob(TADDR unwindInfoBase, PTR_RUNTIME_FUNCTION pRuntimeFu
 
     *pSize = size;
     return xdata;
+
+#elif defined(TARGET_S390X)
+    PTR_UNWIND_INFO pUnwindInfo(dac_cast<PTR_UNWIND_INFO>(unwindInfoBase + RUNTIME_FUNCTION__GetUnwindInfoAddress(pRuntimeFunction)));
+
+    *pSize = sizeof(UNWIND_INFO) + pUnwindInfo->CountOfCfiCodes * sizeof(CFI_CODE);
+
+    return pUnwindInfo;
 
 #elif defined(TARGET_WASMARCH)
     PTR_BYTE pUnwindInfo(dac_cast<PTR_BYTE>(unwindInfoBase + RUNTIME_FUNCTION__GetUnwindDataOffset(pRuntimeFunction)));

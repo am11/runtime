@@ -1555,6 +1555,9 @@ extern "C" PCODE JIT_PatchpointWorkerWorkerWithPolicy(TransitionBlock * pTransit
 #elif defined(TARGET_RISCV64)
         // jalr x0, xN, 0 = 4 bytes
         osrMethodCode = ip + 4;
+#elif defined(TARGET_S390X)
+        // br %rN = 2 bytes
+        osrMethodCode = ip + 2;
 #else
 #error "Unsupported platform for patchpoint skip address"
 #endif

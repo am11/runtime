@@ -345,10 +345,16 @@ struct MethodTableAuxiliaryData
     union
     {
         DWORD      m_dwFlags;                  // Lot of empty bits here.
+        // The flags are the low 16 bits of m_dwFlags
         struct
         {
+#if BIGENDIAN
+            int16_t m_offsetToNonVirtualSlots;
+            uint16_t m_loFlags;
+#else
             uint16_t m_loFlags;
             int16_t m_offsetToNonVirtualSlots;
+#endif
         };
     };
 

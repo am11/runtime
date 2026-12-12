@@ -218,6 +218,23 @@ ThreadInfo::GetThreadContext(uint32_t flags, CONTEXT* context) const
         memcpy(context->F, m_snapshot.m_fpRegisters.fpregs, sizeof(context->F));
         context->Fcsr = m_snapshot.m_fpRegisters.fcsr;
     }
+#elif defined(__s390x__)
+    // CONTEXT_CONTROL is the PSW and r15, CONTEXT_INTEGER is r0 - r14
+    if ((flags & CONTEXT_CONTROL) == CONTEXT_CONTROL)
+    {
+        context->PSWMask = m_snapshot.m_gpRegisters.psw.mask;
+        context->PSWAddr = m_snapshot.m_gpRegisters.psw.addr;
+        context->R15 = m_snapshot.m_gpRegisters.gprs[15];
+    }
+    if (flags & CONTEXT_INTEGER)
+    {
+        memcpy(context->Gpr, m_snapshot.m_gpRegisters.gprs, 15 * sizeof(context->Gpr[0]));
+    }
+    if (flags & CONTEXT_FLOATING_POINT)
+    {
+        static_assert(sizeof(context->Fpr) == sizeof(m_snapshot.m_fpRegisters.fprs));
+        memcpy(context->Fpr, m_snapshot.m_fpRegisters.fprs, sizeof(context->Fpr));
+    }
 #else
 #error Platform not supported
 #endif

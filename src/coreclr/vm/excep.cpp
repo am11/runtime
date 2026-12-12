@@ -5122,9 +5122,9 @@ IsDebuggerFault(EXCEPTION_RECORD *pExceptionRecord,
 
 #endif // TARGET_UNIX
 
-#if !defined(TARGET_ARM64) && !defined(TARGET_LOONGARCH64) && !defined(TARGET_RISCV64)
+#if !defined(TARGET_ARM64) && !defined(TARGET_LOONGARCH64) && !defined(TARGET_RISCV64) && !defined(TARGET_S390X)
 EXTERN_C void RhpStackProbe_End();
-#endif // !TARGET_ARM64 && !TARGET_LOONGARCH64 && !TARGET_RISCV64
+#endif // !TARGET_ARM64 && !TARGET_LOONGARCH64 && !TARGET_RISCV64 && !TARGET_S390X
 
 #ifndef TARGET_X86
 EXTERN_C void JIT_WriteBarrier_End();
@@ -5243,9 +5243,9 @@ bool IsIPInMarkedJitHelper(PCODE uControlPc)
 #ifndef TARGET_X86
     CHECK_RANGE(JIT_WriteBarrier)
     CHECK_RANGE(JIT_CheckedWriteBarrier)
-#if !defined(TARGET_ARM64) && !defined(TARGET_LOONGARCH64) && !defined(TARGET_RISCV64)
+#if !defined(TARGET_ARM64) && !defined(TARGET_LOONGARCH64) && !defined(TARGET_RISCV64) && !defined(TARGET_S390X)
     CHECK_RANGE(RhpStackProbe)
-#endif // !TARGET_ARM64 && !TARGET_LOONGARCH64 && !TARGET_RISCV64
+#endif // !TARGET_ARM64 && !TARGET_LOONGARCH64 && !TARGET_RISCV64 && !TARGET_S390X
 #else
     CHECK_RANGE(JIT_WriteBarrierGroup)
     CHECK_RANGE(JIT_PatchedWriteBarrierGroup)
@@ -10403,6 +10403,61 @@ void SoftwareExceptionFrame::UpdateContextFromTransitionBlock(TransitionBlock *p
 
     m_Context.Sp = (UINT_PTR)(pTransitionBlock + 1);
     m_Context.Pc = pTransitionBlock->m_ReturnAddress;
+    m_ReturnAddress = pTransitionBlock->m_ReturnAddress;
+}
+
+#elif defined(TARGET_S390X)
+
+void SoftwareExceptionFrame::UpdateContextFromTransitionBlock(TransitionBlock *pTransitionBlock)
+{
+    LIMITED_METHOD_CONTRACT;
+
+    m_Context.ContextFlags = CONTEXT_CONTROL | CONTEXT_INTEGER | CONTEXT_FLOATING_POINT;
+
+    // Copy argument registers (r2 - r6)
+    m_Context.R2 = pTransitionBlock->m_argumentRegisters.r[0];
+    m_Context.R3 = pTransitionBlock->m_argumentRegisters.r[1];
+    m_Context.R4 = pTransitionBlock->m_argumentRegisters.r[2];
+    m_Context.R5 = pTransitionBlock->m_argumentRegisters.r[3];
+
+    // Copy callee-saved registers (r6 - r13, r14)
+    m_Context.R6 = pTransitionBlock->m_calleeSavedRegisters.r6;
+    m_Context.R7 = pTransitionBlock->m_calleeSavedRegisters.r7;
+    m_Context.R8 = pTransitionBlock->m_calleeSavedRegisters.r8;
+    m_Context.R9 = pTransitionBlock->m_calleeSavedRegisters.r9;
+    m_Context.R10 = pTransitionBlock->m_calleeSavedRegisters.r10;
+    m_Context.R11 = pTransitionBlock->m_calleeSavedRegisters.r11;
+    m_Context.R12 = pTransitionBlock->m_calleeSavedRegisters.r12;
+    m_Context.R13 = pTransitionBlock->m_calleeSavedRegisters.r13;
+    m_Context.R14 = pTransitionBlock->m_calleeSavedRegisters.r14;
+
+    memset(m_Context.Fpr, 0, sizeof(m_Context.Fpr));
+
+    // Copy floating point argument registers (f0, f2, f4, f6)
+    FloatArgumentRegisters *pFloatArgs = (FloatArgumentRegisters*)((BYTE*)pTransitionBlock + TransitionBlock::GetOffsetOfFloatArgumentRegisters());
+    for (int i = 0; i < NUM_FLOAT_ARGUMENT_REGISTERS; i++)
+    {
+        memcpy(&m_Context.Fpr[2 * i], &pFloatArgs->f[i], sizeof(double));
+    }
+
+    // Read FP callee-saved registers (f8 - f15) from the stack. PUSH_COOP_PINVOKE_FRAME_WITH_FLOATS
+    // saves them before the floating point argument registers.
+    UINT64 *pFpCalleeSaved = (UINT64*)((BYTE*)pFloatArgs - 8 * sizeof(UINT64));
+    memcpy(&m_Context.Fpr[8], pFpCalleeSaved, 8 * sizeof(UINT64));
+
+    // Set up context pointers for callee-saved registers
+    m_ContextPointers.R6 = &m_Context.R6;
+    m_ContextPointers.R7 = &m_Context.R7;
+    m_ContextPointers.R8 = &m_Context.R8;
+    m_ContextPointers.R9 = &m_Context.R9;
+    m_ContextPointers.R10 = &m_Context.R10;
+    m_ContextPointers.R11 = &m_Context.R11;
+    m_ContextPointers.R12 = &m_Context.R12;
+    m_ContextPointers.R13 = &m_Context.R13;
+    m_ContextPointers.R14 = &m_Context.R14;
+
+    m_Context.R15 = (UINT_PTR)pTransitionBlock + TransitionBlock::GetOffsetOfCallerSP();
+    m_Context.PSWAddr = pTransitionBlock->m_ReturnAddress;
     m_ReturnAddress = pTransitionBlock->m_ReturnAddress;
 }
 

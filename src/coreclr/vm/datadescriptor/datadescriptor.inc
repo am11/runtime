@@ -1736,6 +1736,8 @@ CDAC_GLOBAL_STRING(Architecture, arm64)
 CDAC_GLOBAL_STRING(Architecture, loongarch64)
 #elif defined(TARGET_RISCV64)
 CDAC_GLOBAL_STRING(Architecture, riscv64)
+#elif defined(TARGET_S390X)
+CDAC_GLOBAL_STRING(Architecture, s390x)
 #elif defined(TARGET_WASMARCH)
 CDAC_GLOBAL_STRING(Architecture, wasm)
 #else

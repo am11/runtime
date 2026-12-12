@@ -41,6 +41,10 @@
 
 #define SIZEOF_PRECODE_BASE         CODE_SIZE_ALIGN
 
+#elif defined(TARGET_S390X)
+
+#define SIZEOF_PRECODE_BASE         CODE_SIZE_ALIGN
+
 #endif // TARGET_AMD64
 
 #ifndef DACCESS_COMPILE
@@ -103,6 +107,8 @@ struct StubPrecode
 #elif defined(TARGET_LOONGARCH64)
     static const SIZE_T CodeSize = 24;
 #elif defined(TARGET_RISCV64)
+    static const SIZE_T CodeSize = 24;
+#elif defined(TARGET_S390X)
     static const SIZE_T CodeSize = 24;
 #endif // TARGET_AMD64
 
@@ -395,6 +401,9 @@ struct FixupPrecode
 #elif defined(TARGET_RISCV64)
     static const SIZE_T CodeSize = 32;
     static const int FixupCodeOffset = 10;
+#elif defined(TARGET_S390X)
+    static const SIZE_T CodeSize = 40;
+    static const int FixupCodeOffset = 14;
 #endif // TARGET_AMD64
 
     BYTE m_code[CodeSize];

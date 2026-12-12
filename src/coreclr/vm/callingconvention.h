@@ -202,6 +202,20 @@ struct TransitionBlock
     };
     TADDR padding; // Keep size of TransitionBlock as multiple of 16-byte. Simplifies code in PROLOG_WITH_TRANSITION_BLOCK
     ArgumentRegisters       m_argumentRegisters;
+#elif defined(TARGET_S390X)
+    union {
+        CalleeSavedRegisters m_calleeSavedRegisters;
+        struct {
+            INT64 r6, r7, r8, r9, r10, r11, r12, r13;
+            TADDR m_ReturnAddress; // r14
+        };
+    };
+    // The rest of the TransitionBlock is the 160 byte register save area that the caller provides at its
+    // stack pointer, so the stack arguments directly follow the TransitionBlock.
+    TADDR m_backChain;
+    TADDR m_reserved;
+    ArgumentRegisters       m_argumentRegisters; // slots of r2 - r6
+    TADDR m_saveArea[13];                        // slots of r7 - r15 and f0, f2, f4, f6
 #elif defined(TARGET_WASMARCH)
     // No transition block on WASM yet
     union {
@@ -227,6 +241,15 @@ struct TransitionBlock
         LIMITED_METHOD_CONTRACT;
         return offsetof(TransitionBlock, m_ReturnAddress);
     }
+
+#ifdef TARGET_S390X
+    // Offset of the caller's stack pointer, which is the start of the caller's register save area.
+    static int GetOffsetOfCallerSP()
+    {
+        LIMITED_METHOD_CONTRACT;
+        return offsetof(TransitionBlock, m_backChain);
+    }
+#endif
 
 #ifdef TARGET_ARM64
     static int GetOffsetOfRetBuffArgReg()
@@ -571,6 +594,9 @@ public:
         return (size > ENREGISTERED_PARAMTYPE_MAXSIZE);
 #elif defined(TARGET_RISCV64)
         return (size > ENREGISTERED_PARAMTYPE_MAXSIZE);
+#elif defined(TARGET_S390X)
+        // Composites of size other than 1, 2, 4 and 8 are passed by reference
+        return (size > ENREGISTERED_PARAMTYPE_MAXSIZE) || ((size & (size - 1)) != 0);
 #else
         PORTABILITY_ASSERT("ArgIteratorTemplate::IsArgPassedByRef");
         return FALSE;
@@ -637,6 +663,13 @@ public:
         {
             _ASSERTE(!m_argTypeHandle.IsNull());
             return (m_argSize > ENREGISTERED_PARAMTYPE_MAXSIZE);
+        }
+        return FALSE;
+#elif defined(TARGET_S390X)
+        if (m_argType == ELEMENT_TYPE_VALUETYPE)
+        {
+            _ASSERTE(!m_argTypeHandle.IsNull());
+            return (m_argSize > ENREGISTERED_PARAMTYPE_MAXSIZE) || ((m_argSize & (m_argSize - 1)) != 0);
         }
         return FALSE;
 #else
@@ -960,6 +993,39 @@ public:
 
 #endif // TARGET_LOONGARCH64 || TARGET_RISCV64
 
+#ifdef TARGET_S390X
+    // Get layout information for the argument that the ArgIterator is currently visiting.
+    void GetArgLoc(int argOffset, ArgLocDesc *pLoc)
+    {
+        LIMITED_METHOD_CONTRACT;
+
+        pLoc->Init();
+
+        if (TransitionBlock::IsFloatArgumentRegisterOffset(argOffset))
+        {
+            const int floatRegOfsInBytes = argOffset - TransitionBlock::GetOffsetOfFloatArgumentRegisters();
+            _ASSERTE((floatRegOfsInBytes % FLOAT_REGISTER_SIZE) == 0);
+            pLoc->m_idxFloatReg = floatRegOfsInBytes / FLOAT_REGISTER_SIZE;
+            pLoc->m_cFloatReg = 1;
+            return;
+        }
+
+        unsigned byteArgSize = IsArgPassedByRef() ? TARGET_POINTER_SIZE : GetArgSize();
+        _ASSERTE(byteArgSize <= TARGET_POINTER_SIZE);
+
+        if (!TransitionBlock::IsStackArgumentOffset(argOffset))
+        {
+            pLoc->m_idxGenReg = TransitionBlock::GetArgumentIndexFromOffset(argOffset);
+            pLoc->m_cGenReg = 1;
+        }
+        else
+        {
+            pLoc->m_byteStackIndex = TransitionBlock::GetStackArgumentByteIndexFromOffset(argOffset);
+            pLoc->m_byteStackSize = StackElemSize(byteArgSize, false, false);
+        }
+    }
+#endif // TARGET_S390X
+
 #ifdef TARGET_WASMARCH
 
     // Get layout information for the argument that the ArgIterator is currently visiting.
@@ -1021,6 +1087,11 @@ protected:
 #ifdef TARGET_RISCV64
     int             m_idxGenReg;        // Next general register to be assigned a value
     int             m_idxStack;         // Next stack slot to be assigned a value
+    int             m_idxFPReg;         // Next FP register to be assigned a value
+#endif
+
+#ifdef TARGET_S390X
+    int             m_idxGenReg;        // Next general register to be assigned a value
     int             m_idxFPReg;         // Next FP register to be assigned a value
 #endif
 
@@ -1320,7 +1391,7 @@ int ArgIteratorTemplate<ARGITERATOR_BASE>::GetNextOffset()
         m_ofsStack = 0;
 
         m_idxFPReg = 0;
-#elif defined(TARGET_LOONGARCH64) || defined(TARGET_RISCV64)
+#elif defined(TARGET_LOONGARCH64) || defined(TARGET_RISCV64) || defined(TARGET_S390X)
         m_idxGenReg = numRegistersUsed;
         m_ofsStack = 0;
         m_idxFPReg = 0;
@@ -1903,6 +1974,50 @@ int ArgIteratorTemplate<ARGITERATOR_BASE>::GetNextOffset()
     m_ofsStack += ALIGN_UP(cbArg, TARGET_POINTER_SIZE);
 
     return argOfs;
+#elif defined(TARGET_S390X)
+    int cFPRegs = 0;
+
+    switch (argType)
+    {
+    case ELEMENT_TYPE_R4:
+    case ELEMENT_TYPE_R8:
+        cFPRegs = 1;
+        break;
+
+    case ELEMENT_TYPE_VALUETYPE:
+        // TODO-S390X: aggregates with a single float or double member are passed in a floating point register
+        if (IsArgPassedByRef())
+        {
+            argSize = sizeof(TADDR);
+        }
+        break;
+
+    default:
+        break;
+    }
+
+    // TODO-S390X: arguments smaller than a slot are right-justified in their register or stack slot
+    const int cbArg = StackElemSize(argSize, false, false);
+
+    if (cFPRegs > 0 && !this->IsVarArg())
+    {
+        if (m_idxFPReg < NUM_FLOAT_ARGUMENT_REGISTERS)
+        {
+            int argOfs = TransitionBlock::GetOffsetOfFloatArgumentRegisters() + m_idxFPReg * FLOAT_REGISTER_SIZE;
+            m_idxFPReg++;
+            return argOfs;
+        }
+    }
+    else if (m_idxGenReg < NUM_ARGUMENT_REGISTERS)
+    {
+        int argOfs = TransitionBlock::GetOffsetOfArgumentRegisters() + m_idxGenReg * TARGET_POINTER_SIZE;
+        m_idxGenReg++;
+        return argOfs;
+    }
+
+    int argOfs = TransitionBlock::GetOffsetOfArgs() + m_ofsStack;
+    m_ofsStack += cbArg;
+    return argOfs;
 #elif defined(TARGET_WASMARCH)
 
     unsigned align;
@@ -2028,6 +2143,12 @@ void ArgIteratorTemplate<ARGITERATOR_BASE>::ComputeReturnFlags()
 #endif
 
             size_t size = thValueType.GetSize();
+
+#if defined(TARGET_S390X)
+            // Aggregates are always returned using a RetBuffArg
+            flags |= RETURN_HAS_RET_BUFFER;
+            break;
+#endif // TARGET_S390X
 
 #if defined(TARGET_X86) || defined(TARGET_AMD64)
             // Return value types of size which are not powers of 2 using a RetBuffArg

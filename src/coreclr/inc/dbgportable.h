@@ -31,7 +31,8 @@
 // Mac code.
 //
 
-#if BIGENDIAN || __BIG_ENDIAN__
+// The debugger and the debuggee have the same byte order on s390x
+#if (BIGENDIAN || __BIG_ENDIAN__) && !defined(TARGET_S390X)
 #define DBG_BYTE_SWAP_REQUIRED
 #endif
 

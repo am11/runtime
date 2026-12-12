@@ -265,6 +265,28 @@ BOOL GcInfoDumper::ReportPointerRecord (
         vREG(t6, T6),
 #undef vREG
 #undef REG
+#elif defined(TARGET_S390X)
+#undef REG
+#define REG(reg, field) { offsetof(T_KNONVOLATILE_CONTEXT_POINTERS, field) }
+#define vREG(reg, field) { offsetof(S390xVolatileContextPointer, field) }
+        vREG(r0, R0),
+        vREG(r1, R1),
+        vREG(r2, R2),
+        vREG(r3, R3),
+        vREG(r4, R4),
+        vREG(r5, R5),
+        REG(r6, R6),
+        REG(r7, R7),
+        REG(r8, R8),
+        REG(r9, R9),
+        REG(r10, R10),
+        REG(r11, R11),
+        REG(r12, R12),
+        REG(r13, R13),
+        REG(r14, R14),
+        { offsetof(T_CONTEXT, R15) },
+#undef vREG
+#undef REG
 #else
 PORTABILITY_ASSERT("GcInfoDumper::ReportPointerRecord is not implemented on this platform.")
 #endif
@@ -290,9 +312,11 @@ PORTABILITY_ASSERT("GcInfoDumper::ReportPointerRecord is not implemented on this
     iSPRegister = (offsetof(T_CONTEXT, Sp) - offsetof(T_CONTEXT, R0)) / sizeof(ULONGLONG);
 #elif defined(TARGET_RISCV64)
     iSPRegister = (offsetof(T_CONTEXT, Sp) - offsetof(T_CONTEXT, R0)) / sizeof(ULONGLONG);
+#elif defined(TARGET_S390X)
+    iSPRegister = (offsetof(T_CONTEXT, R15) - offsetof(T_CONTEXT, R0)) / sizeof(ULONGLONG);
 #endif
 
-#if defined(TARGET_ARM) || defined(TARGET_ARM64) || defined(TARGET_RISCV64) || defined(TARGET_LOONGARCH64)
+#if defined(TARGET_ARM) || defined(TARGET_ARM64) || defined(TARGET_RISCV64) || defined(TARGET_LOONGARCH64) || defined(TARGET_S390X)
     BYTE* pContext = (BYTE*)&(pRD->volatileCurrContextPointers);
 #else
     BYTE* pContext = (BYTE*)pRD->pCurrentContext;
@@ -390,6 +414,19 @@ PORTABILITY_ASSERT("GcInfoDumper::ReportPointerRecord is not implemented on this
             {
                 continue;
             }
+#elif defined(TARGET_S390X)
+            bool isVolatile = (iReg <= 5);
+            if (ctx == 0)
+            {
+                if (!isVolatile)
+                {
+                    continue;
+                }
+            }
+            else if (isVolatile) // skip volatile registers for second context
+            {
+                continue;
+            }
 #endif
             {
                 _ASSERTE(iReg < nCONTEXTRegisters);
@@ -408,7 +445,7 @@ PORTABILITY_ASSERT("GcInfoDumper::ReportPointerRecord is not implemented on this
                     pReg = *(SIZE_T**)((BYTE*)pRD->pCurrentContextPointers + rgRegisters[iEncodedReg].cbContextOffset);
                 }
 
-#elif defined(TARGET_ARM64) || defined(TARGET_RISCV64) || defined(TARGET_LOONGARCH64)
+#elif defined(TARGET_ARM64) || defined(TARGET_RISCV64) || defined(TARGET_LOONGARCH64) || defined(TARGET_S390X)
                 pReg = *(SIZE_T**)(pContext + rgRegisters[iReg].cbContextOffset);
                 if (iEncodedReg == iSPRegister)
                 {
@@ -481,7 +518,7 @@ PORTABILITY_ASSERT("GcInfoDumper::ReportPointerRecord is not implemented on this
                 GcStackSlotBase base;
                 if (iSPRegister == iEncodedReg)
                 {
-#if defined(TARGET_ARM) || defined(TARGET_ARM64) || defined(TARGET_RISCV64) || defined(TARGET_LOONGARCH64)
+#if defined(TARGET_ARM) || defined(TARGET_ARM64) || defined(TARGET_RISCV64) || defined(TARGET_LOONGARCH64) || defined(TARGET_S390X)
                     base = GC_SP_REL;
 #else
                     if (0 == ctx)
@@ -510,7 +547,7 @@ PORTABILITY_ASSERT("GcInfoDumper::ReportPointerRecord is not implemented on this
             }
         }
 
-#if defined(TARGET_ARM) || defined(TARGET_ARM64) || defined(TARGET_RISCV64) || defined(TARGET_LOONGARCH64)
+#if defined(TARGET_ARM) || defined(TARGET_ARM64) || defined(TARGET_RISCV64) || defined(TARGET_LOONGARCH64) || defined(TARGET_S390X)
         pContext = (BYTE*)pRD->pCurrentContextPointers;
 #else
         pContext = (BYTE*)pRD->pCallerContext;
@@ -796,6 +833,25 @@ GcInfoDumper::EnumerateStateChangesResults GcInfoDumper::EnumerateStateChanges (
     regdisp.volatileCurrContextPointers.T4 = &regdisp.pCurrentContext->T4;
     regdisp.volatileCurrContextPointers.T5 = &regdisp.pCurrentContext->T5;
     regdisp.volatileCurrContextPointers.T6 = &regdisp.pCurrentContext->T6;
+#elif defined(TARGET_S390X)
+    FILL_REGS(pCurrentContext->R0, 16);
+    FILL_REGS(pCallerContext->R0, 16);
+
+    regdisp.pCurrentContextPointers = &regdisp.ctxPtrsOne;
+    regdisp.pCallerContextPointers = &regdisp.ctxPtrsTwo;
+
+    // Set r6 - r15
+    for (iReg = 0; iReg < 10; iReg++)
+    {
+        *(&regdisp.pCurrentContextPointers->R6 + iReg) = &regdisp.pCurrentContext->R6 + iReg;
+        *(&regdisp.pCallerContextPointers->R6 + iReg) = &regdisp.pCallerContext->R6 + iReg;
+    }
+
+    // Set r0 - r5
+    for (iReg = 0; iReg < 6; iReg++)
+    {
+        *(&regdisp.volatileCurrContextPointers.R0 + iReg) = &regdisp.pCurrentContext->R0 + iReg;
+    }
 #else
 PORTABILITY_ASSERT("GcInfoDumper::EnumerateStateChanges is not implemented on this platform.");
 #endif
@@ -843,7 +899,7 @@ PORTABILITY_ASSERT("GcInfoDumper::EnumerateStateChanges is not implemented on th
                                (GcInfoDecoderFlags)(  DECODE_SECURITY_OBJECT
                                                     | DECODE_CODE_LENGTH
                                                     | DECODE_VARARG
-#if defined(TARGET_ARM) || defined(TARGET_ARM64) || defined(TARGET_LOONGARCH64) || defined(TARGET_RISCV64)
+#if defined(TARGET_ARM) || defined(TARGET_ARM64) || defined(TARGET_LOONGARCH64) || defined(TARGET_RISCV64) || defined(TARGET_S390X)
                                                     | DECODE_HAS_TAILCALLS
 #endif // TARGET_ARM || TARGET_ARM64 || TARGET_LOONGARCH64 || TARGET_RISCV64
 
@@ -864,7 +920,7 @@ PORTABILITY_ASSERT("GcInfoDumper::EnumerateStateChanges is not implemented on th
 
 #ifdef PARTIALLY_INTERRUPTIBLE_GC_SUPPORTED
         UINT32 safePointOffset = offset;
-#if defined(TARGET_AMD64) || defined(TARGET_ARM) || defined(TARGET_ARM64) || defined(TARGET_RISCV64) || defined(TARGET_LOONGARCH64)
+#if defined(TARGET_AMD64) || defined(TARGET_ARM) || defined(TARGET_ARM64) || defined(TARGET_RISCV64) || defined(TARGET_LOONGARCH64) || defined(TARGET_S390X)
         if (safePointDecoder.Version() < 4)
         {
             safePointOffset++;

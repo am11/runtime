@@ -715,7 +715,7 @@ bool EECodeManager::IsGcSafe( EECodeInfo     *pCodeInfo,
 }
 
 // FIXME-WASM: Add TARGET_WASMARCH once we implement tail calls on Wasm.
-#if defined(TARGET_ARM) || defined(TARGET_ARM64) || defined(TARGET_LOONGARCH64) || defined(TARGET_RISCV64)
+#if defined(TARGET_ARM) || defined(TARGET_ARM64) || defined(TARGET_LOONGARCH64) || defined(TARGET_RISCV64) || defined(TARGET_S390X)
 bool EECodeManager::HasTailCalls( EECodeInfo     *pCodeInfo)
 {
     CONTRACTL {

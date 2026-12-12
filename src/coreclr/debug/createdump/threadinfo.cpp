@@ -28,6 +28,9 @@ GetFrameLocation(CONTEXT* pContext, uint64_t* ip, uint64_t* sp)
 #elif defined(__loongarch64)
     *ip = pContext->Pc;
     *sp = pContext->Sp;
+#elif defined(__s390x__)
+    *ip = pContext->PSWAddr;
+    *sp = pContext->R15;
 #endif
 }
 

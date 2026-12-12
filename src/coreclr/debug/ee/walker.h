@@ -246,6 +246,23 @@ public:
     void Decode();
     uint64_t GetReg(uint64_t reg);
 };
+#elif defined (TARGET_S390X)
+#include "controller.h"
+class NativeWalker : public Walker
+{
+public:
+    void Init(const BYTE *ip, REGDISPLAY *pregisters)
+    {
+        Walker::Init(ip, pregisters);
+    }
+    void Decode();
+    uint64_t GetReg(uint64_t reg);
+    // TODO-S390X: Relative addressing in the patch bypass buffer
+    static void DecodeInstructionForPatchSkip(const BYTE *address, InstructionAttribute * pInstrAttrib)
+    {
+        pInstrAttrib->Reset();
+    }
+};
 #else
 PORTABILITY_WARNING("NativeWalker not implemented on this platform");
 class NativeWalker : public Walker

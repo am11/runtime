@@ -210,6 +210,18 @@ typedef struct _RiscV64VolatileContextPointer
 } RiscV64VolatileContextPointer;
 #endif
 
+#if defined(TARGET_S390X)
+typedef struct _S390xVolatileContextPointer
+{
+    PDWORD64 R0;
+    PDWORD64 R1;
+    PDWORD64 R2;
+    PDWORD64 R3;
+    PDWORD64 R4;
+    PDWORD64 R5;
+} S390xVolatileContextPointer;
+#endif
+
 struct REGDISPLAY : public REGDISPLAY_BASE {
 #ifdef TARGET_ARM64
     Arm64VolatileContextPointer     volatileCurrContextPointers;
@@ -221,6 +233,10 @@ struct REGDISPLAY : public REGDISPLAY_BASE {
 
 #ifdef TARGET_RISCV64
     RiscV64VolatileContextPointer    volatileCurrContextPointers;
+#endif
+
+#ifdef TARGET_S390X
+    S390xVolatileContextPointer    volatileCurrContextPointers;
 #endif
 
     REGDISPLAY()
@@ -255,7 +271,7 @@ inline TADDR GetRegdisplayStackMark(REGDISPLAY *display)
     _ASSERTE(GetRegdisplaySP(display) == GetSP(display->pCurrentContext));
     return GetRegdisplaySP(display);
 
-#elif defined(TARGET_ARM64) || defined(TARGET_RISCV64) || defined(TARGET_LOONGARCH64)
+#elif defined(TARGET_ARM64) || defined(TARGET_RISCV64) || defined(TARGET_LOONGARCH64) || defined(TARGET_S390X)
 
     _ASSERTE(display->IsCallerContextValid);
     return GetSP(display->pCallerContext);
@@ -348,6 +364,8 @@ inline LPVOID GetRegdisplayReturnValue(REGDISPLAY *display)
     return (LPVOID)display->pCurrentContext->A0;
 #elif defined(TARGET_RISCV64)
     return (LPVOID)display->pCurrentContext->A0;
+#elif defined(TARGET_S390X)
+    return (LPVOID)display->pCurrentContext->R2;
 #else
     PORTABILITY_ASSERT("GetRegdisplayReturnValue NYI for this platform (Regdisp.h)");
     return NULL;
@@ -419,6 +437,11 @@ inline void FillContextPointers(PT_KNONVOLATILE_CONTEXT_POINTERS pCtxPtrs, PT_CO
     *(&pCtxPtrs->Tp) = &pCtx->Tp;
     *(&pCtxPtrs->Fp) = &pCtx->Fp;
     *(&pCtxPtrs->Ra) = &pCtx->Ra;
+#elif defined(TARGET_S390X) // TARGET_RISCV64
+    for (int i = 0; i < 10; i++)
+    {
+        *(&pCtxPtrs->R6 + i) = (&pCtx->R6 + i);
+    }
 #elif defined(TARGET_WASMARCH)
     // Wasm doesn't have registers
 #else // TARGET_WASMARCH
@@ -531,7 +554,14 @@ inline void FillRegDisplay(const PREGDISPLAY pRD, PT_CONTEXT pctx, PT_CONTEXT pC
     pRD->volatileCurrContextPointers.T4 = &pctx->T4;
     pRD->volatileCurrContextPointers.T5 = &pctx->T5;
     pRD->volatileCurrContextPointers.T6 = &pctx->T6;
-#endif // TARGET_RISCV64
+#elif defined(TARGET_S390X) // TARGET_RISCV64
+    pRD->volatileCurrContextPointers.R0 = &pctx->R0;
+    pRD->volatileCurrContextPointers.R1 = &pctx->R1;
+    pRD->volatileCurrContextPointers.R2 = &pctx->R2;
+    pRD->volatileCurrContextPointers.R3 = &pctx->R3;
+    pRD->volatileCurrContextPointers.R4 = &pctx->R4;
+    pRD->volatileCurrContextPointers.R5 = &pctx->R5;
+#endif // TARGET_S390X
 }
 
 // Initialize a new REGDISPLAY/CONTEXT pair from an existing valid REGDISPLAY.
@@ -588,6 +618,9 @@ inline size_t * getRegAddr (unsigned regNum, PTR_CONTEXT regs)
     return (size_t *)&regs->R0 + regNum;
 #elif defined(TARGET_RISCV64)
     _ASSERTE(regNum < 32);
+    return (size_t *)&regs->R0 + regNum;
+#elif defined(TARGET_S390X)
+    _ASSERTE(regNum < 16);
     return (size_t *)&regs->R0 + regNum;
 #else
     _ASSERTE(!"@TODO Port - getRegAddr (Regdisp.h)");

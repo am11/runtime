@@ -79,7 +79,8 @@
 #endif // !TARGET_UNIX
 
 
-#if defined(STRESS_HEAP) && defined(_DEBUG) && defined(FEATURE_HIJACK)
+// TODO-S390X: GC stress
+#if defined(STRESS_HEAP) && defined(_DEBUG) && defined(FEATURE_HIJACK) && !defined(TARGET_S390X)
 #define HAVE_GCCOVER
 #endif
 

@@ -1466,7 +1466,10 @@ void emitter::emitIns_Jump(instruction ins, BasicBlock* dst, regNumber reg1, reg
 
     id->idjKeepLong = m_compiler->fgInDifferentRegions(m_compiler->compCurBB, dst);
 #ifdef DEBUG
-    if (m_compiler->opts.compLongAddress) // Force long branches
+    // Prolog and epilog groups are generated out of order and their jumps aren't shortened, so they have to stay
+    // short, e.g. the loop that zeroes the frame in the prolog.
+    if (m_compiler->opts.compLongAddress && !emitGeneratingPrologOrFuncletProlog() &&
+        !emitGeneratingEpilogOrFuncletEpilog()) // Force long branches
         id->idjKeepLong = 1;
 #endif // DEBUG
 

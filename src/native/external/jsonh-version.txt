@@ -1,0 +1,7 @@
+6eb35a0fe42dbb3cce122d28a2b1a0641dd7a897
+
+https://github.com/sheredom/json.h/commit/6eb35a0fe42dbb3cce122d28a2b1a0641dd7a897
+
+Note: This library does not publish releases. We are pointing to the latest commit as of 2026-12-16.
+
+To update the code in the future, copy json.h and LICENSE from the repository root into 'src/native/external/jsonh/'.

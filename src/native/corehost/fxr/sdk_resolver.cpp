@@ -344,8 +344,8 @@ sdk_resolver::global_file_info sdk_resolver::parse_global_file(const pal::string
         return ret;
     }
 
-    const auto& sdk = json.document().FindMember(_X("sdk"));
-    if (sdk == json.document().MemberEnd() || sdk->value.IsNull())
+    const json_node_t sdk = json.document()[_X("sdk")];
+    if (!sdk.exists() || sdk.is_null())
     {
         // Missing SDK is treated as success (use default resolver)
         trace::verbose(_X("Value 'sdk' is missing or null in [%s]"), global_file_path.c_str());
@@ -355,28 +355,28 @@ sdk_resolver::global_file_info sdk_resolver::parse_global_file(const pal::string
 
     ret.state = global_file_info::state::invalid_data;
 
-    if (!sdk->value.IsObject())
+    if (!sdk.is_object())
     {
         ret.error_message = _X("Expected a JSON object for the 'sdk' value");
         return ret;
     }
 
-    const auto& version_value = sdk->value.FindMember(_X("version"));
-    if (version_value == sdk->value.MemberEnd() || version_value->value.IsNull())
+    const json_node_t version_value = sdk[_X("version")];
+    if (!version_value.exists() || version_value.is_null())
     {
         trace::verbose(_X("Value 'sdk/version' is missing or null in [%s]"), global_file_path.c_str());
     }
     else
     {
-        if (!version_value->value.IsString())
+        if (!version_value.is_string())
         {
             ret.error_message = _X("Expected a string for the 'sdk/version' value");
             return ret;
         }
 
-        if (!fx_ver_t::parse(version_value->value.GetString(), &requested_version))
+        if (!fx_ver_t::parse(version_value.get_string(), &requested_version))
         {
-            ret.error_message = utils::format_string(_X("Version '%s' is not valid for the 'sdk/version' value"), version_value->value.GetString());
+            ret.error_message = utils::format_string(_X("Version '%s' is not valid for the 'sdk/version' value"), version_value.get_string());
             return ret;
         }
 
@@ -384,48 +384,48 @@ sdk_resolver::global_file_info sdk_resolver::parse_global_file(const pal::string
         roll_forward = sdk_roll_forward_policy::patch;
     }
 
-    const auto& roll_forward_value = sdk->value.FindMember(_X("rollForward"));
-    if (roll_forward_value == sdk->value.MemberEnd() || roll_forward_value->value.IsNull())
+    const json_node_t roll_forward_value = sdk[_X("rollForward")];
+    if (!roll_forward_value.exists() || roll_forward_value.is_null())
     {
         trace::verbose(_X("Value 'sdk/rollForward' is missing or null in [%s]"), global_file_path.c_str());
     }
     else
     {
-        if (!roll_forward_value->value.IsString())
+        if (!roll_forward_value.is_string())
         {
             ret.error_message = _X("Expected a string for the 'sdk/rollForward' value");
             return ret;
         }
 
-        roll_forward = to_policy(roll_forward_value->value.GetString());
+        roll_forward = to_policy(roll_forward_value.get_string());
         if (roll_forward == sdk_roll_forward_policy::unsupported)
         {
-            ret.error_message = utils::format_string(_X("The roll-forward policy '%s' is not supported for the 'sdk/rollForward' value"), roll_forward_value->value.GetString());
+            ret.error_message = utils::format_string(_X("The roll-forward policy '%s' is not supported for the 'sdk/rollForward' value"), roll_forward_value.get_string());
             return ret;
         }
 
         // All policies other than 'latestMajor' require a version to operate
         if (roll_forward != sdk_roll_forward_policy::latest_major && requested_version.is_empty())
         {
-            ret.error_message = utils::format_string(_X("The roll-forward policy '%s' requires a 'sdk/version' value"), roll_forward_value->value.GetString());
+            ret.error_message = utils::format_string(_X("The roll-forward policy '%s' requires a 'sdk/version' value"), roll_forward_value.get_string());
             return ret;
         }
     }
 
-    const auto& allow_prerelease_value = sdk->value.FindMember(_X("allowPrerelease"));
-    if (allow_prerelease_value == sdk->value.MemberEnd() || allow_prerelease_value->value.IsNull())
+    const json_node_t allow_prerelease_value = sdk[_X("allowPrerelease")];
+    if (!allow_prerelease_value.exists() || allow_prerelease_value.is_null())
     {
         trace::verbose(_X("Value 'sdk/allowPrerelease' is missing or null in [%s]"), global_file_path.c_str());
     }
     else
     {
-        if (!allow_prerelease_value->value.IsBool())
+        if (!allow_prerelease_value.is_bool())
         {
             ret.error_message = _X("Expected a boolean for the 'sdk/allowPrerelease' value");
             return ret;
         }
 
-        allow_prerelease = allow_prerelease_value->value.GetBool();
+        allow_prerelease = allow_prerelease_value.get_bool();
 
         if (!allow_prerelease && requested_version.is_prerelease())
         {
@@ -434,41 +434,43 @@ sdk_resolver::global_file_info sdk_resolver::parse_global_file(const pal::string
         }
     }
 
-    const auto& paths_value = sdk->value.FindMember(_X("paths"));
-    if (paths_value != sdk->value.MemberEnd() && !paths_value->value.IsNull())
+    const json_node_t paths_value = sdk[_X("paths")];
+    if (paths_value.exists() && !paths_value.is_null())
     {
-        if (!paths_value->value.IsArray())
+        if (!paths_value.is_array())
         {
             ret.error_message = _X("Expected an array for 'sdk/paths' value");
             return ret;
         }
 
         has_custom_paths = true;
-        const auto& paths_array = paths_value->value.GetArray();
-        paths.reserve(paths_array.Size());
-        for (uint32_t i = 0; i < paths_array.Size(); ++i)
+        paths.reserve(paths_value.size());
+        uint32_t i = 0;
+        for (const json_node_t path : paths_value.elements())
         {
-            const auto& path = paths_array[i];
-            if (!path.IsString())
+            if (path.is_string())
+            {
+                paths.push_back(path.get_string());
+            }
+            else
             {
                 trace::warning(_X("Ignoring non-string 'sdk/paths[%u]' value in [%s]"), i, global_file_path.c_str());
-                continue;
             }
 
-            paths.push_back(path.GetString());
+            i++;
         }
     }
 
-    const auto& error_message_value = sdk->value.FindMember(_X("errorMessage"));
-    if (error_message_value != sdk->value.MemberEnd() && !error_message_value->value.IsNull())
+    const json_node_t error_message_value = sdk[_X("errorMessage")];
+    if (error_message_value.exists() && !error_message_value.is_null())
     {
-        if (!error_message_value->value.IsString())
+        if (!error_message_value.is_string())
         {
             ret.error_message = _X("Expected a string for the 'sdk/errorMessage' value");
             return ret;
         }
 
-        error_message = error_message_value->value.GetString();
+        error_message = error_message_value.get_string();
     }
 
     // SDK feature bands start at 1, so a version with a feature band < 1 is not a valid version.

@@ -25,7 +25,7 @@ public:
     const pal::string_t& get_tfm() const;
     const std::list<pal::string_t>& get_probe_paths() const;
     bool get_is_framework_dependent() const;
-    bool parse_opts(const json_parser_t::value_t& opts);
+    bool parse_opts(const json_node_t& opts);
     void combine_properties(std::unordered_map<pal::string_t, pal::string_t>& combined_properties) const;
     const fx_reference_vector_t& get_frameworks() const { return m_frameworks; }
     const fx_reference_vector_t& get_included_frameworks() const { return m_included_frameworks; }
@@ -53,7 +53,7 @@ private:
     // If set to true, all versions (including pre-release) are considered even if starting from a release framework reference.
     bool m_roll_forward_to_prerelease;
 
-    bool parse_framework(const json_parser_t::value_t& fx_obj, bool name_and_version_only, fx_reference_t& fx_out);
-    bool read_framework_array(const json_parser_t::value_t& frameworks, bool name_and_version_only, fx_reference_vector_t& frameworks_out);
+    bool parse_framework(const json_node_t& fx_obj, bool name_and_version_only, fx_reference_t& fx_out);
+    bool read_framework_array(const json_node_t& frameworks, bool name_and_version_only, fx_reference_vector_t& frameworks_out);
 };
 #endif // __RUNTIME_CONFIG_H__

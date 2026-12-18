@@ -46,8 +46,8 @@
       "component": {
         "type": "git",
         "git": {
-          "repositoryUrl": "https://github.com/Tencent/rapidjson",
-          "commitHash": "d87b698d0fcc10a5f632ecbc80a9cb2a8fa094a5"
+          "repositoryUrl": "https://github.com/sheredom/json.h",
+          "commitHash": "6eb35a0fe42dbb3cce122d28a2b1a0641dd7a897"
         }
       },
       "developmentDependency": false

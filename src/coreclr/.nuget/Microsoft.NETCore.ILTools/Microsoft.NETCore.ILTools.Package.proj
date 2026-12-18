@@ -1,11 +1,13 @@
 <Project Sdk="Microsoft.Build.NoTargets">
   <PropertyGroup>
     <IsPackable>true</IsPackable>
-    <PackageId>Microsoft.NETCore.ILAsm</PackageId>
-    <PackageDescription>The .NET IL Assembler.</PackageDescription>
+    <PackageId>Microsoft.NETCore.ILTools</PackageId>
+    <PackageDescription>The .NET IL Assembler and Disassembler.</PackageDescription>
     <IncludeBuildOutput>false</IncludeBuildOutput>
     <SuppressDependenciesWhenPacking>true</SuppressDependenciesWhenPacking>
     <IncludeRuntimeJson>true</IncludeRuntimeJson>
+    <!-- No version of this package has shipped yet to validate against. -->
+    <DisablePackageBaselineValidation>true</DisablePackageBaselineValidation>
   </PropertyGroup>
 
   <Import Project="..\package-rids.props" />

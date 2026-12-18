@@ -1,1 +1,0 @@
-The .NET IL Disassembler.

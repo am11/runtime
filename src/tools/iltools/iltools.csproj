@@ -1,0 +1,59 @@
+<Project Sdk="Microsoft.NET.Sdk" DefaultTargets="Publish;PublishItemsOutputGroup">
+
+  <Import Project="$(RepositoryEngineeringDir)NativeAotToolPackage.targets" />
+
+  <!--
+    The ilasm and ildasm executables in one package. With Native AOT, both tools are compiled into one shared
+    library with a small executable for each.
+  -->
+  <PropertyGroup>
+    <TargetFramework>$(NetCoreAppToolCurrent)</TargetFramework>
+    <OutputType>Library</OutputType>
+    <RuntimeIdentifier>$(PortableTargetRid)</RuntimeIdentifier>
+    <PublishDir>$(CoreclrRuntimeBinDir)iltools</PublishDir>
+    <EnableDefaultCompileItems>false</EnableDefaultCompileItems>
+    <!-- warning CS2008: No source files specified -->
+    <NoWarn>$(NoWarn);CS2008</NoWarn>
+    <UseBootstrapLayout Condition="'$(UseBootstrap)' == 'true'">true</UseBootstrapLayout>
+    <IsPackable>true</IsPackable>
+    <PackageId>runtime.$(PackageTargetRuntime).Microsoft.NETCore.ILTools</PackageId>
+    <Title>$(PackageId)</Title>
+    <PackageDescription>The .NET IL Assembler and Disassembler.</PackageDescription>
+    <PackageProjectUrl>https://dot.net/</PackageProjectUrl>
+    <EnablePackageValidation>false</EnablePackageValidation>
+    <NoWarn>$(NoWarn);NU5128</NoWarn>
+  </PropertyGroup>
+
+  <PropertyGroup Condition="'$(UseNativeAotForComponents)' == 'true'">
+    <NativeLib>Shared</NativeLib>
+    <EnablePreviewFeatures>true</EnablePreviewFeatures>
+    <SelfContained>true</SelfContained>
+    <PublishTrimmed>true</PublishTrimmed>
+    <AotOrSingleFile>true</AotOrSingleFile>
+    <!-- The tool executables are native shims that load this library as their only .NET runtime, so the
+         multiple-runtime limitation of EventSource in a native library (https://github.com/dotnet/runtime/issues/91762) does not apply. -->
+    <_SuppressNativeLibEventSourceWarning>true</_SuppressNativeLibEventSourceWarning>
+  </PropertyGroup>
+
+  <Import Project="$(CoreClrProjectRoot)tools\aot\NativeAotToolRuntimeSettings.props" Condition="'$(UseNativeAotForComponents)' == 'true'" />
+
+  <ItemGroup Condition="'$(UseNativeAotForComponents)' == 'true'">
+    <ProjectReference Include="..\ilasm\src\ilasm\ilasm.csproj" IncludeInAggregateExecutable="true" Targets="Build" />
+    <ProjectReference Include="..\ildasm\src\ildasm\ildasm.csproj" IncludeInAggregateExecutable="true" Targets="Build" />
+  </ItemGroup>
+
+  <ItemGroup Condition="'$(UseNativeAotForComponents)' != 'true'">
+    <NativeAotToolPackageProject Include="..\ilasm\src\ilasm\ilasm.csproj" />
+    <NativeAotToolPackageProject Include="..\ildasm\src\ildasm\ildasm.csproj" />
+  </ItemGroup>
+
+  <!-- The executables of the tools are native shims, which do not use the runtime configurations of their projects. -->
+  <Target Name="RemoveToolRuntimeConfigsFromPublish"
+          AfterTargets="ComputeResolvedFilesToPublishList"
+          Condition="'$(UseNativeAotForComponents)' == 'true'">
+    <ItemGroup>
+      <ResolvedFileToPublish Remove="@(ResolvedFileToPublish)" Condition="$([System.String]::Copy('%(Filename)%(Extension)').EndsWith('.runtimeconfig.json'))" />
+    </ItemGroup>
+  </Target>
+
+</Project>

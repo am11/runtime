@@ -25,12 +25,29 @@
     </ItemGroup>
   </Target>
 
-  <Target Name="GetNativeAotToolPackageFiles" DependsOnTargets="Publish;PublishItemsOutputGroup">
+  <!-- The published files of the project, or of the projects in @(NativeAotToolPackageProject) when it has any. -->
+  <Target Name="_GetOwnNativeAotToolPublishItems"
+          Condition="'@(NativeAotToolPackageProject)' == ''"
+          DependsOnTargets="Publish;PublishItemsOutputGroup">
     <ItemGroup>
-      <_NativeAotToolPackageFile Include="@(PublishItemsOutputGroupOutputs->'%(OutputPath)')">
-        <PackagePath>runtimes/$(PackageTargetRuntime)/native/%(PublishItemsOutputGroupOutputs.TargetPath)</PackagePath>
+      <_NativeAotToolPublishItem Include="@(PublishItemsOutputGroupOutputs)" />
+    </ItemGroup>
+  </Target>
+
+  <Target Name="_GetProjectNativeAotToolPublishItems"
+          Condition="'@(NativeAotToolPackageProject)' != ''">
+    <MSBuild Projects="@(NativeAotToolPackageProject)" Targets="Publish" />
+    <MSBuild Projects="@(NativeAotToolPackageProject)" Targets="PublishItemsOutputGroup">
+      <Output TaskParameter="TargetOutputs" ItemName="_NativeAotToolPublishItem" />
+    </MSBuild>
+  </Target>
+
+  <Target Name="GetNativeAotToolPackageFiles" DependsOnTargets="_GetOwnNativeAotToolPublishItems;_GetProjectNativeAotToolPublishItems">
+    <ItemGroup>
+      <_NativeAotToolPackageFile Include="@(_NativeAotToolPublishItem->'%(OutputPath)')">
+        <PackagePath>runtimes/$(PackageTargetRuntime)/native/%(_NativeAotToolPublishItem.TargetPath)</PackagePath>
         <!-- NuGet treats a PackagePath without the file's extension as a folder, which would nest extensionless Unix executables in a folder of their own name. -->
-        <PackageFolder>runtimes/$(PackageTargetRuntime)/native/$([System.IO.Path]::GetDirectoryName('%(PublishItemsOutputGroupOutputs.TargetPath)'))</PackageFolder>
+        <PackageFolder>runtimes/$(PackageTargetRuntime)/native/$([System.IO.Path]::GetDirectoryName('%(_NativeAotToolPublishItem.TargetPath)'))</PackageFolder>
         <IsSymbolFile Condition="'%(Extension)' == '.pdb' or '%(Extension)' == '.dbg' or '%(Extension)' == '.dwarf'">true</IsSymbolFile>
       </_NativeAotToolPackageFile>
       <Content Include="@(_NativeAotToolPackageFile)"

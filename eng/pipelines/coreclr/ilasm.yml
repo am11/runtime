@@ -12,8 +12,8 @@ pr:
     - src/coreclr/ildasm/*
     - src/tools/ilasm/*
     - src/tools/ildasm/*
-    - src/coreclr/.nuget/Microsoft.NETCore.ILAsm/*
-    - src/coreclr/.nuget/Microsoft.NETCore.ILDAsm/*
+    - src/tools/iltools/*
+    - src/coreclr/.nuget/Microsoft.NETCore.ILTools/*
     - src/coreclr/.nuget/package-rids.props
     - eng/PackageRids.props
     - src/tasks/installer.tasks/*

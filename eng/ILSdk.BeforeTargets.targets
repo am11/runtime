@@ -2,5 +2,7 @@
   <PropertyGroup>
     <!-- Microsoft.NET.Sdk.IL SDK defaults to the portable host rid. Match it to the SDK RID (so source-build scenarios use the same RID as the host SDK). -->
     <MicrosoftNetCoreIlasmPackageRuntimeId>$(NETCoreSdkRuntimeIdentifier)</MicrosoftNetCoreIlasmPackageRuntimeId>
+    <!-- The version of the package with ilasm and ildasm that Microsoft.NET.Sdk.IL restores. -->
+    <MicrosoftNETCoreILAsmVersion>$(MicrosoftNETCoreILToolsVersion)</MicrosoftNETCoreILAsmVersion>
   </PropertyGroup>
 </Project>

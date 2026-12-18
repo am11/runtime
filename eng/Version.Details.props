@@ -37,7 +37,7 @@ This file should be imported by eng/Versions.props
     <MicrosoftNetCompilersToolsetPackageVersion>5.15.0-1.26610.125</MicrosoftNetCompilersToolsetPackageVersion>
     <MicrosoftNETSdkILPackageVersion>12.0.0-alpha.1.26610.125</MicrosoftNETSdkILPackageVersion>
     <MicrosoftNETCoreAppRefPackageVersion>12.0.0-alpha.1.26610.125</MicrosoftNETCoreAppRefPackageVersion>
-    <MicrosoftNETCoreILAsmPackageVersion>12.0.0-alpha.1.26610.125</MicrosoftNETCoreILAsmPackageVersion>
+    <MicrosoftNETCoreILToolsPackageVersion>12.0.0-alpha.1.26610.125</MicrosoftNETCoreILToolsPackageVersion>
     <NuGetFrameworksPackageVersion>8.3.0-rc.61125</NuGetFrameworksPackageVersion>
     <NuGetPackagingPackageVersion>8.3.0-rc.61125</NuGetPackagingPackageVersion>
     <NuGetProjectModelPackageVersion>8.3.0-rc.61125</NuGetProjectModelPackageVersion>
@@ -132,7 +132,7 @@ This file should be imported by eng/Versions.props
     <MicrosoftNetCompilersToolsetVersion>$(MicrosoftNetCompilersToolsetPackageVersion)</MicrosoftNetCompilersToolsetVersion>
     <MicrosoftNETSdkILVersion>$(MicrosoftNETSdkILPackageVersion)</MicrosoftNETSdkILVersion>
     <MicrosoftNETCoreAppRefVersion>$(MicrosoftNETCoreAppRefPackageVersion)</MicrosoftNETCoreAppRefVersion>
-    <MicrosoftNETCoreILAsmVersion>$(MicrosoftNETCoreILAsmPackageVersion)</MicrosoftNETCoreILAsmVersion>
+    <MicrosoftNETCoreILToolsVersion>$(MicrosoftNETCoreILToolsPackageVersion)</MicrosoftNETCoreILToolsVersion>
     <NuGetFrameworksVersion>$(NuGetFrameworksPackageVersion)</NuGetFrameworksVersion>
     <NuGetPackagingVersion>$(NuGetPackagingPackageVersion)</NuGetPackagingVersion>
     <NuGetProjectModelVersion>$(NuGetProjectModelPackageVersion)</NuGetProjectModelVersion>

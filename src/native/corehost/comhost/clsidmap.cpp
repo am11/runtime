@@ -12,8 +12,6 @@
 #include <Softpub.h>
 
 #include <json_parser.h>
-#include <external/rapidjson/document.h>
-#include <external/rapidjson/istreamwrapper.h>
 
 using comhost::clsid_map_entry;
 using comhost::clsid_map;
@@ -48,10 +46,10 @@ namespace
         // Process JSON and construct a map
         HRESULT hr;
         clsid_map mapping;
-        for (const auto &prop : json.document().GetObject())
+        for (const json_node_t::member_t prop : json.document().members())
         {
             CLSID clsidMaybe;
-            hr = string_to_clsid(prop.name.GetString(), clsidMaybe);
+            hr = string_to_clsid(prop.name(), clsidMaybe);
             if (FAILED(hr))
             {
                 assert(false && "Invalid CLSID");
@@ -63,14 +61,14 @@ namespace
 
             e.clsid = clsidMaybe;
 
-            const auto &val = prop.value.GetObject();
-            e.assembly = val[_X("assembly")].GetString();
-            e.type = val[_X("type")].GetString();
+            const json_node_t val = prop.value();
+            e.assembly = val[_X("assembly")].get_string();
+            e.type = val[_X("type")].get_string();
 
             // Check if a ProgID was defined.
-            const auto &prodIdMaybe = val.FindMember(_X("progid"));
-            if (prodIdMaybe != val.MemberEnd())
-                e.progid = prodIdMaybe->value.GetString();
+            const json_node_t prodIdMaybe = val[_X("progid")];
+            if (prodIdMaybe.exists())
+                e.progid = prodIdMaybe.get_string();
 
             mapping[clsidMaybe] = std::move(e);
         }
@@ -100,7 +98,7 @@ namespace
             throw HResultException{ E_UNEXPECTED }; // This should never happen in Windows 7+
 
         json_parser_t json;
-        if (!json.parse_fully_trusted_raw_data(reinterpret_cast<char*>(data), size, _X("<embedded .clsidmap>")))
+        if (!json.parse_fully_trusted_raw_data(static_cast<const char*>(data), size, _X("<embedded .clsidmap>")))
         {
             trace::error(_X("Embedded .clsidmap is invalid.\n  %s"), json.get_error_message().c_str());
             throw HResultException{ StatusCode::InvalidConfigFile };

@@ -4,8 +4,23 @@
 # Include directories
 include_directories(${CMAKE_CURRENT_LIST_DIR}/../fxr)
 
+# yyjson features the host doesn't use. Numbers are read as raw text, json_parser
+# writes JSON itself and blanks out comments before parsing, so neither fast
+# floating-point conversion, the writer nor the non-standard extensions are needed.
+add_compile_definitions(
+    YYJSON_DISABLE_INCR_READER=1
+    YYJSON_DISABLE_FILE=1
+    YYJSON_DISABLE_UTILS=1
+    YYJSON_DISABLE_FAST_FP_CONV=1
+    YYJSON_DISABLE_WRITER=1
+    YYJSON_DISABLE_NON_STANDARD=1)
+
+set_source_files_properties(${CLR_SRC_NATIVE_DIR}/external/yyjson/yyjson.c PROPERTIES
+    COMPILE_OPTIONS $<$<CONFIG:Release>:$<IF:$<C_COMPILER_ID:MSVC>,/O1,-Os>>)
+
 # CMake does not recommend using globbing since it messes with the freshness checks
 list(APPEND SOURCES
+    ${CLR_SRC_NATIVE_DIR}/external/yyjson/yyjson.c
     ${CMAKE_CURRENT_LIST_DIR}/../json_parser.cpp
     ${CMAKE_CURRENT_LIST_DIR}/../host_startup_info.cpp
     ${CMAKE_CURRENT_LIST_DIR}/../roll_forward_option.cpp

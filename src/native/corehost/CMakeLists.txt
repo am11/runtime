@@ -86,11 +86,7 @@ if(NOT CLR_CMAKE_TARGET_BROWSER AND NOT CLR_CMAKE_TARGET_WASI)
     target_sources(fxr_resolver INTERFACE fxr_resolver.c)
     target_include_directories(fxr_resolver INTERFACE fxr)
 
-    add_compile_definitions(RAPIDJSON_HAS_CXX17)
-
-    if ((NOT DEFINED CLR_CMAKE_USE_SYSTEM_RAPIDJSON) OR (NOT CLR_CMAKE_USE_SYSTEM_RAPIDJSON))
-        include_directories(${CLR_SRC_NATIVE_DIR}/external/)
-    endif()
+    include_directories(${CLR_SRC_NATIVE_DIR}/external/)
 
     add_subdirectory(${CLR_SRC_NATIVE_DIR}/minipal minipal)
 

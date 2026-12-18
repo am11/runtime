@@ -20,15 +20,14 @@ const std::array<const pal::char_t*, deps_entry_t::asset_types::count> deps_entr
 namespace
 {
     pal::string_t get_optional_property(
-        const json_parser_t::value_t& properties,
+        const json_node_t& properties,
         const pal::string_t& key)
     {
-        const auto& prop = properties.FindMember(key.c_str());
-        return (prop != properties.MemberEnd() && prop->value.IsString()) ? prop->value.GetString() : _X("");
+        return properties[key.c_str()].get_string();
     }
 
     pal::string_t get_optional_path(
-        const json_parser_t::value_t& properties,
+        const json_node_t& properties,
         const pal::string_t& key)
     {
         pal::string_t path = get_optional_property(properties, key);
@@ -41,20 +40,16 @@ namespace
         return path;
     }
 
-    void populate_rid_fallback_graph(const json_parser_t::value_t& json, deps_json_t::rid_fallback_graph_t& rid_fallback_graph)
+    void populate_rid_fallback_graph(const json_node_t& json, deps_json_t::rid_fallback_graph_t& rid_fallback_graph)
     {
-        const auto& json_object = json.GetObject();
-        if (json_object.HasMember(_X("runtimes")))
+        for (const json_node_t::member_t rid : json[_X("runtimes")].members())
         {
-            for (const auto& rid : json[_X("runtimes")].GetObject())
+            auto& vec = rid_fallback_graph[rid.name()];
+            const json_node_t fallback_array = rid.value();
+            vec.reserve(fallback_array.size());
+            for (const json_node_t fallback : fallback_array.elements())
             {
-                auto& vec = rid_fallback_graph[rid.name.GetString()];
-                const auto& fallback_array = rid.value.GetArray();
-                vec.reserve(fallback_array.Size());
-                for (const auto& fallback : fallback_array)
-                {
-                    vec.push_back(fallback.GetString());
-                }
+                vec.push_back(fallback.get_string());
             }
         }
 
@@ -102,28 +97,29 @@ deps_json_t::rid_fallback_graph_t deps_json_t::get_rid_fallback_graph(const pal:
 }
 
 void deps_json_t::reconcile_libraries_with_targets(
-    const json_parser_t::value_t& json,
+    const json_node_t& json,
     const std::function<bool(const pal::string_t&)>& library_has_assets_fn,
     const std::function<const vec_asset_t&(const pal::string_t&, size_t, bool*)>& get_assets_fn)
 {
     pal::string_t deps_file = get_filename(m_deps_file);
 
-    for (const auto& library : json[_X("libraries")].GetObject())
+    for (const json_node_t::member_t library : json[_X("libraries")].members())
     {
-        trace::info(_X("Reconciling library %s"), library.name.GetString());
+        trace::info(_X("Reconciling library %s"), library.name());
 
-        pal::string_t lib_name{library.name.GetString()};
+        pal::string_t lib_name{library.name()};
         if (!library_has_assets_fn(lib_name))
         {
-            trace::info(_X("  No assets for library %s"), library.name.GetString());
+            trace::info(_X("  No assets for library %s"), library.name());
             continue;
         }
 
-        bool serviceable = library.value[_X("serviceable")].GetBool();
+        const json_node_t library_value = library.value();
+        bool serviceable = library_value[_X("serviceable")].get_bool();
 
-        pal::string_t library_path = get_optional_path(library.value, _X("path"));
-        pal::string_t runtime_store_manifest_list = get_optional_path(library.value, _X("runtimeStoreManifestName"));
-        pal::string_t library_type = to_lower(library.value[_X("type")].GetString());
+        pal::string_t library_path = get_optional_path(library_value, _X("path"));
+        pal::string_t runtime_store_manifest_list = get_optional_path(library_value, _X("runtimeStoreManifestName"));
+        pal::string_t library_type = to_lower(library_value[_X("type")].get_string());
 
         size_t pos = lib_name.find(_X("/"));
         pal::string_t library_name = lib_name.substr(0, pos);
@@ -376,22 +372,23 @@ void deps_json_t::perform_rid_fallback(rid_specific_assets_t* portable_assets)
     }
 }
 
-void deps_json_t::process_runtime_targets(const json_parser_t::value_t& json, const pal::string_t& target_name, rid_specific_assets_t* p_assets)
+void deps_json_t::process_runtime_targets(const json_node_t& json, const pal::string_t& target_name, rid_specific_assets_t* p_assets)
 {
     rid_specific_assets_t& assets = *p_assets;
-    for (const auto& package : json[_X("targets")][target_name.c_str()].GetObject())
+    for (const json_node_t::member_t package : json[_X("targets")][target_name.c_str()].members())
     {
-        const auto& runtimeTargets = package.value.FindMember(_X("runtimeTargets"));
-        if (runtimeTargets == package.value.MemberEnd())
+        const json_node_t runtimeTargets = package.value()[_X("runtimeTargets")];
+        if (!runtimeTargets.exists())
         {
             continue;
         }
 
-        trace::info(_X("Processing runtimeTargets for package %s"), package.name.GetString());
+        trace::info(_X("Processing runtimeTargets for package %s"), package.name());
 
-        for (const auto& file : runtimeTargets->value.GetObject())
+        for (const json_node_t::member_t file : runtimeTargets.members())
         {
-            const auto& type = file.value[_X("assetType")].GetString();
+            const json_node_t file_value = file.value();
+            const pal::char_t* type = file_value[_X("assetType")].get_string();
 
             for (size_t asset_type_index = 0; asset_type_index < deps_entry_t::s_known_asset_types.size(); ++asset_type_index)
             {
@@ -403,24 +400,24 @@ void deps_json_t::process_runtime_targets(const json_parser_t::value_t& json, co
                 version_t assembly_version = version_t::empty();
                 version_t file_version = version_t::empty();
 
-                pal::string_t assembly_version_str = get_optional_property(file.value, _X("assemblyVersion"));
+                pal::string_t assembly_version_str = get_optional_property(file_value, _X("assemblyVersion"));
                 if (!assembly_version_str.empty())
                 {
                     version_t::parse(assembly_version_str, &assembly_version);
                 }
 
-                pal::string_t file_version_str = get_optional_property(file.value, _X("fileVersion"));
+                pal::string_t file_version_str = get_optional_property(file_value, _X("fileVersion"));
                 if (!file_version_str.empty())
                 {
                     version_t::parse(file_version_str, &file_version);
                 }
 
-                pal::string_t local_path = get_optional_path(file.value, _X("localPath"));
+                pal::string_t local_path = get_optional_path(file_value, _X("localPath"));
 
-                pal::string_t file_name{file.name.GetString()};
+                pal::string_t file_name{file.name()};
                 deps_asset_t asset(get_filename_without_ext(file_name), file_name, assembly_version, file_version, local_path);
 
-                const auto& rid = file.value[_X("rid")].GetString();
+                const pal::char_t* rid = file_value[_X("rid")].get_string();
 
                 if (trace::is_enabled())
                 {
@@ -433,7 +430,7 @@ void deps_json_t::process_runtime_targets(const json_parser_t::value_t& json, co
                         asset.local_path.empty() ? _X("(not set)") : asset.local_path.c_str());
                 }
 
-                assets.libs[package.name.GetString()][asset_type_index].rid_assets[rid].push_back(asset);
+                assets.libs[package.name()][asset_type_index].rid_assets[rid].push_back(asset);
             }
         }
     }
@@ -441,46 +438,47 @@ void deps_json_t::process_runtime_targets(const json_parser_t::value_t& json, co
     perform_rid_fallback(&assets);
 }
 
-void deps_json_t::process_targets(const json_parser_t::value_t& json, const pal::string_t& target_name, deps_assets_t* p_assets)
+void deps_json_t::process_targets(const json_node_t& json, const pal::string_t& target_name, deps_assets_t* p_assets)
 {
     deps_assets_t& assets = *p_assets;
-    for (const auto& package : json[_X("targets")][target_name.c_str()].GetObject())
+    for (const json_node_t::member_t package : json[_X("targets")][target_name.c_str()].members())
     {
-        trace::info(_X("Processing package %s"), package.name.GetString());
+        trace::info(_X("Processing package %s"), package.name());
 
-        const auto& asset_types = package.value.GetObject();
+        const json_node_t asset_types = package.value();
         for (size_t i = 0; i < deps_entry_t::s_known_asset_types.size(); ++i)
         {
-            const auto& iter = asset_types.FindMember(deps_entry_t::s_known_asset_types[i]);
-            if (iter == asset_types.MemberEnd())
+            const json_node_t files = asset_types[deps_entry_t::s_known_asset_types[i]];
+            if (!files.exists())
             {
                 continue;
             }
 
             trace::info(_X("  Adding %s assets"), deps_entry_t::s_known_asset_types[i]);
-            const auto& files = iter->value.GetObject();
-            vec_asset_t& asset_files = assets.libs[package.name.GetString()][i];
-            asset_files.reserve(files.MemberCount());
-            for (const auto& file : files)
+            vec_asset_t& asset_files = assets.libs[package.name()][i];
+            asset_files.reserve(files.size());
+            for (const json_node_t::member_t file : files.members())
             {
+                const json_node_t file_value = file.value();
+
                 version_t assembly_version = version_t::empty();
                 version_t file_version = version_t::empty();
 
-                pal::string_t assembly_version_str = get_optional_property(file.value, _X("assemblyVersion"));
+                pal::string_t assembly_version_str = get_optional_property(file_value, _X("assemblyVersion"));
                 if (assembly_version_str.length() > 0)
                 {
                     version_t::parse(assembly_version_str, &assembly_version);
                 }
 
-                pal::string_t file_version_str = get_optional_property(file.value, _X("fileVersion"));
+                pal::string_t file_version_str = get_optional_property(file_value, _X("fileVersion"));
                 if (file_version_str.length() > 0)
                 {
                     version_t::parse(file_version_str, &file_version);
                 }
 
-                pal::string_t local_path = get_optional_path(file.value, _X("localPath"));
+                pal::string_t local_path = get_optional_path(file_value, _X("localPath"));
 
-                pal::string_t file_name{file.name.GetString()};
+                pal::string_t file_name{file.name()};
                 deps_asset_t asset(get_filename_without_ext(file_name), file_name, assembly_version, file_version, local_path);
 
                 if (trace::is_enabled())
@@ -498,7 +496,7 @@ void deps_json_t::process_targets(const json_parser_t::value_t& json, const pal:
     }
 }
 
-void deps_json_t::load_framework_dependent(const json_parser_t::value_t& json, const pal::string_t& target_name)
+void deps_json_t::load_framework_dependent(const json_node_t& json, const pal::string_t& target_name)
 {
     process_runtime_targets(json, target_name, &m_rid_assets);
     process_targets(json, target_name, &m_assets);
@@ -536,7 +534,7 @@ void deps_json_t::load_framework_dependent(const json_parser_t::value_t& json, c
     reconcile_libraries_with_targets(json, package_exists, get_relpaths);
 }
 
-void deps_json_t::load_self_contained(const json_parser_t::value_t& json, const pal::string_t& target_name)
+void deps_json_t::load_self_contained(const json_node_t& json, const pal::string_t& target_name)
 {
     process_targets(json, target_name, &m_assets);
 
@@ -579,7 +577,7 @@ bool deps_json_t::has_package(const pal::string_t& name, const pal::string_t& ve
 // Load the deps file and parse its "entry" lines which contain the "fields" of
 // the entry. Populate an array of these entries.
 //
-void deps_json_t::load(bool is_framework_dependent, std::function<void(const json_parser_t::value_t&)> post_process)
+void deps_json_t::load(bool is_framework_dependent, std::function<void(const json_node_t&)> post_process)
 {
     m_file_exists = deps_file_exists(m_deps_file);
 
@@ -598,10 +596,10 @@ void deps_json_t::load(bool is_framework_dependent, std::function<void(const jso
     }
 
     m_valid = true;
-    const auto& runtime_target = json.document()[_X("runtimeTarget")];
-    const pal::string_t& name = runtime_target.IsString() ?
-        runtime_target.GetString() :
-        runtime_target[_X("name")].GetString();
+    const json_node_t runtime_target = json.document()[_X("runtimeTarget")];
+    const pal::string_t name = runtime_target.is_string() ?
+        runtime_target.get_string() :
+        runtime_target[_X("name")].get_string();
 
     trace::verbose(_X("Loading deps file... [%s]: is_framework_dependent=%d, use_fallback_graph=%d"), m_deps_file.c_str(), is_framework_dependent, m_rid_resolution_options.use_fallback_graph);
 
@@ -625,7 +623,7 @@ std::unique_ptr<deps_json_t> deps_json_t::create_for_self_contained(const pal::s
     {
         assert(rid_resolution_options.rid_fallback_graph != nullptr && rid_resolution_options.rid_fallback_graph->empty());
         deps->load(false,
-            [&](const json_parser_t::value_t& json)
+            [&](const json_node_t& json)
             {
                 populate_rid_fallback_graph(json, *rid_resolution_options.rid_fallback_graph);
             });

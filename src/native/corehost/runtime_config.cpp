@@ -3,7 +3,6 @@
 
 #include "json_parser.h"
 #include "pal.h"
-#include <rapidjson/writer.h>
 #include "runtime_config.h"
 #include "trace.h"
 #include "utils.h"
@@ -48,67 +47,48 @@ void runtime_config_t::parse(
     trace::verbose(_X("Runtime config [%s] is valid=[%d]"), path.c_str(), m_valid);
 }
 
-bool runtime_config_t::parse_opts(const json_parser_t::value_t& opts)
+bool runtime_config_t::parse_opts(const json_node_t& opts)
 {
     // Note: both runtime_config and dev_runtime_config call into the function.
     // dev_runtime_config is parsed first. The configProperties from the dev config take precedence
     // over the configProperties from the runtime config.
-    if (opts.IsNull())
+    if (opts.is_null())
     {
         return true;
     }
 
-    if (!opts.IsObject())
+    if (!opts.is_object())
     {
         return false;
     }
 
-    const auto& opts_obj = opts.GetObject();
-
-    const auto& properties = opts_obj.FindMember(_X("configProperties"));
-    if (properties != opts_obj.MemberEnd())
+    const json_node_t properties = opts[_X("configProperties")];
+    if (properties.exists())
     {
-        const auto& properties_obj = properties->value.GetObject();
-        m_properties.reserve(properties_obj.MemberCount());
-        for (const auto& property : properties_obj)
+        m_properties.reserve(properties.size());
+        for (const json_node_t::member_t property : properties.members())
         {
-            if (m_properties.count(property.name.GetString()) != 0)
+            if (m_properties.count(property.name()) != 0)
                 continue;
 
-            if (property.value.IsString())
-            {
-                m_properties[property.name.GetString()] = property.value.GetString();
-            }
-            else
-            {
-                using string_buffer_t = rapidjson::GenericStringBuffer<json_parser_t::internal_encoding_type_t>;
-
-                string_buffer_t sb;
-                rapidjson::Writer<string_buffer_t, json_parser_t::internal_encoding_type_t,
-                                  json_parser_t::internal_encoding_type_t> writer{sb};
-
-                property.value.Accept(writer);
-                m_properties[property.name.GetString()] = sb.GetString();
-            }
+            const json_node_t value = property.value();
+            m_properties[property.name()] = value.is_string() ? value.get_string() : value.to_string();
         }
     }
 
-    const auto& probe_paths = opts_obj.FindMember(_X("additionalProbingPaths"));
-    if (probe_paths != opts_obj.MemberEnd())
+    const json_node_t probe_paths = opts[_X("additionalProbingPaths")];
+    if (probe_paths.exists())
     {
-        if (probe_paths->value.IsString())
+        if (probe_paths.is_string())
         {
-            m_probe_paths.insert(m_probe_paths.begin(), probe_paths->value.GetString());
+            m_probe_paths.push_front(probe_paths.get_string());
         }
-        else if (probe_paths->value.IsArray())
+        else if (probe_paths.is_array())
         {
-            using const_value_iter_t = json_parser_t::value_t::ConstValueIterator;
-            std::reverse_iterator<const_value_iter_t> begin{probe_paths->value.End()};
-            std::reverse_iterator<const_value_iter_t> end{probe_paths->value.Begin()};
-
-            for (; begin != end; begin++)
+            auto insert_at = m_probe_paths.begin();
+            for (const json_node_t probe_path : probe_paths.elements())
             {
-                m_probe_paths.push_front(begin->GetString());
+                m_probe_paths.insert(insert_at, probe_path.get_string());
             }
         }
         else
@@ -119,10 +99,10 @@ bool runtime_config_t::parse_opts(const json_parser_t::value_t& opts)
     }
 
     // 3) "rollForward" value from "runtimeOptions".
-    const auto& roll_forward = opts_obj.FindMember(_X("rollForward"));
-    if (roll_forward != opts_obj.MemberEnd())
+    const json_node_t roll_forward = opts[_X("rollForward")];
+    if (roll_forward.exists())
     {
-        roll_forward_option val = roll_forward_option_from_string(roll_forward->value.GetString());
+        roll_forward_option val = roll_forward_option_from_string(roll_forward.get_string());
         if (val == roll_forward_option::__Last)
         {
             trace::error(_X("Invalid value for property 'rollForward'."));
@@ -132,15 +112,15 @@ bool runtime_config_t::parse_opts(const json_parser_t::value_t& opts)
         m_runtime_options_roll_forward = val;
     }
 
-    const auto& tfm = opts_obj.FindMember(_X("tfm"));
-    if (tfm != opts_obj.MemberEnd())
+    const json_node_t tfm = opts[_X("tfm")];
+    if (tfm.exists())
     {
-        m_tfm = tfm->value.GetString();
+        m_tfm = tfm.get_string();
     }
 
-    const auto& framework = opts_obj.FindMember(_X("framework"));
-    const auto& frameworks = opts_obj.FindMember(_X("frameworks"));
-    if (framework != opts_obj.MemberEnd() || frameworks != opts_obj.MemberEnd())
+    const json_node_t framework = opts[_X("framework")];
+    const json_node_t frameworks = opts[_X("frameworks")];
+    if (framework.exists() || frameworks.exists())
     {
         m_is_framework_dependent = true;
 
@@ -163,10 +143,10 @@ bool runtime_config_t::parse_opts(const json_parser_t::value_t& opts)
     }
 
     // Read the "framework" section.
-    if (framework != opts_obj.MemberEnd())
+    if (framework.exists())
     {
         fx_reference_t fx_out;
-        if (!parse_framework(framework->value, /*name_and_version_only*/ false, fx_out))
+        if (!parse_framework(framework, /*name_and_version_only*/ false, fx_out))
         {
             return false;
         }
@@ -175,16 +155,16 @@ bool runtime_config_t::parse_opts(const json_parser_t::value_t& opts)
     }
 
     // Read the "frameworks" section.
-    if (frameworks != opts_obj.MemberEnd())
+    if (frameworks.exists())
     {
-        if (!read_framework_array(frameworks->value, /*name_and_version_only*/ false, m_frameworks))
+        if (!read_framework_array(frameworks, /*name_and_version_only*/ false, m_frameworks))
         {
             return false;
         }
     }
 
-    const auto& includedFrameworks = opts_obj.FindMember(_X("includedFrameworks"));
-    if (includedFrameworks != opts_obj.MemberEnd())
+    const json_node_t includedFrameworks = opts[_X("includedFrameworks")];
+    if (includedFrameworks.exists())
     {
         if (m_is_framework_dependent)
         {
@@ -192,7 +172,7 @@ bool runtime_config_t::parse_opts(const json_parser_t::value_t& opts)
             return false;
         }
 
-        if (!read_framework_array(includedFrameworks->value, /*name_and_version_only*/ true, m_included_frameworks))
+        if (!read_framework_array(includedFrameworks, /*name_and_version_only*/ true, m_included_frameworks))
         {
             return false;
         }
@@ -201,31 +181,25 @@ bool runtime_config_t::parse_opts(const json_parser_t::value_t& opts)
     return true;
 }
 
-bool runtime_config_t::parse_framework(const json_parser_t::value_t& fx_obj, bool name_and_version_only, fx_reference_t& fx_out)
+bool runtime_config_t::parse_framework(const json_node_t& fx_obj, bool name_and_version_only, fx_reference_t& fx_out)
 {
-    const auto& fx_name = fx_obj.FindMember(_X("name"));
-    if (fx_name == fx_obj.MemberEnd())
+    const json_node_t fx_name = fx_obj[_X("name")];
+    if (!fx_name.exists())
     {
-        using string_buffer_t = rapidjson::GenericStringBuffer<json_parser_t::internal_encoding_type_t>;
-        string_buffer_t sb;
-        rapidjson::Writer<string_buffer_t, json_parser_t::internal_encoding_type_t,
-            json_parser_t::internal_encoding_type_t> writer{sb};
-        fx_obj.Accept(writer);
-
-        trace::error(_X("No framework name specified: %s"), sb.GetString());
+        trace::error(_X("No framework name specified: %s"), fx_obj.to_string().c_str());
         return false;
     }
 
-    fx_out.set_fx_name(fx_name->value.GetString());
+    fx_out.set_fx_name(fx_name.get_string());
 
-    const auto& fx_ver = fx_obj.FindMember(_X("version"));
-    if (fx_ver == fx_obj.MemberEnd())
+    const json_node_t fx_ver = fx_obj[_X("version")];
+    if (!fx_ver.exists())
     {
         trace::error(_X("Framework '%s' is missing a version."), fx_out.get_fx_name().c_str());
         return false;
     }
 
-    fx_out.set_fx_version(fx_ver->value.GetString());
+    fx_out.set_fx_version(fx_ver.get_string());
 
     if (name_and_version_only)
         return true;
@@ -245,10 +219,10 @@ bool runtime_config_t::parse_framework(const json_parser_t::value_t& fx_obj, boo
     else
     {
         // 2) "rollForward" value from the framework reference.
-        const auto& roll_forward = fx_obj.FindMember(_X("rollForward"));
-        if (roll_forward != fx_obj.MemberEnd())
+        const json_node_t roll_forward = fx_obj[_X("rollForward")];
+        if (roll_forward.exists())
         {
-            roll_forward_option val = roll_forward_option_from_string(roll_forward->value.GetString());
+            roll_forward_option val = roll_forward_option_from_string(roll_forward.get_string());
             if (val == roll_forward_option::__Last)
             {
                 trace::error(_X("Invalid value for property 'rollForward'."));
@@ -286,18 +260,18 @@ bool runtime_config_t::ensure_dev_config_parsed()
         return false;
     }
 
-    const auto& runtime_opts = json.document().FindMember(_X("runtimeOptions"));
-    if (runtime_opts != json.document().MemberEnd())
+    const json_node_t runtime_opts = json.document()[_X("runtimeOptions")];
+    if (runtime_opts.exists())
     {
-        parse_opts(runtime_opts->value);
+        parse_opts(runtime_opts);
     }
 
     return true;
 }
 
-bool runtime_config_t::read_framework_array(const json_parser_t::value_t& frameworks_json, bool name_and_version_only, fx_reference_vector_t& frameworks_out)
+bool runtime_config_t::read_framework_array(const json_node_t& frameworks_json, bool name_and_version_only, fx_reference_vector_t& frameworks_out)
 {
-    for (const auto& fx_json : frameworks_json.GetArray())
+    for (const json_node_t fx_json : frameworks_json.elements())
     {
         fx_reference_t fx_out;
         if (!parse_framework(fx_json, name_and_version_only, fx_out))
@@ -341,10 +315,10 @@ bool runtime_config_t::ensure_parsed()
         return false;
     }
 
-    const auto& runtimeOpts = json.document().FindMember(_X("runtimeOptions"));
-    if (runtimeOpts != json.document().MemberEnd())
+    const json_node_t runtimeOpts = json.document()[_X("runtimeOptions")];
+    if (runtimeOpts.exists())
     {
-        return parse_opts(runtimeOpts->value);
+        return parse_opts(runtimeOpts);
     }
 
     return false;
